@@ -65,6 +65,9 @@ targets:
         embed: false
         link: true
       - sdk: libresolv.tbd
+      - sdk: UIKit.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
     entitlements:
       path: PacketTunnel/PacketTunnel.entitlements
       properties:
