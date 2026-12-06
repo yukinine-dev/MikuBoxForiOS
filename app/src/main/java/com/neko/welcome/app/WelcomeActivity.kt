@@ -28,12 +28,21 @@ class WelcomeActivity : ThemedActivity() {
     private lateinit var page1TextView: TextView
     private lateinit var page2TextView: TextView
 
+    private var currentPage = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        prefs = getSharedPreferences("f", MODE_PRIVATE)
+        if (prefs.getString("f", "") == "null") {
+            navigateToSplash()
+            return
+        }
+
         setContentView(R.layout.uwu_activity_welcome)
 
         val windowInsetsController = WindowCompat.getInsetsController(window, window.decorView)
-        
+
         val isNightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
         if (isNightMode) {
@@ -44,12 +53,16 @@ class WelcomeActivity : ThemedActivity() {
             windowInsetsController.isAppearanceLightNavigationBars = true
         }
 
-        prefs = getSharedPreferences("f", MODE_PRIVATE)
         dialog = MaterialAlertDialogBuilder(this)
 
         initViews()
         setupListeners()
-        handleWelcomeLogic()
+        showPage(savedInstanceState?.getInt("welcome_page", 0) ?: 0)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("welcome_page", currentPage)
     }
 
     private fun initViews() {
@@ -65,45 +78,38 @@ class WelcomeActivity : ThemedActivity() {
         page2TextView = findViewById(R.id.page_2textview)
     }
 
+    private fun showPage(index: Int) {
+        currentPage = index.coerceIn(0, 2)
+        page1.visibility = if (currentPage == 0) View.VISIBLE else View.GONE
+        page2.visibility = if (currentPage == 1) View.VISIBLE else View.GONE
+        page3.visibility = if (currentPage == 2) View.VISIBLE else View.GONE
+    }
+
     private fun setupListeners() {
         page1Button.setOnClickListener {
-            page1.visibility = View.GONE
-            page2.visibility = View.VISIBLE
+            showPage(1)
         }
 
         page2Button.setOnClickListener {
-            page2.visibility = View.GONE
-            page3.visibility = View.VISIBLE
+            showPage(2)
         }
 
         page3Button.setOnClickListener {
-            navigateToSplash()
+            completeWelcomeAndProceed()
         }
 
         page1TextView.setOnClickListener {
-            navigateToSplash()
+            completeWelcomeAndProceed()
         }
 
         page2TextView.setOnClickListener {
-            navigateToSplash()
+            completeWelcomeAndProceed()
         }
     }
 
-    private fun handleWelcomeLogic() {
-        when (prefs.getString("f", "")) {
-            "null" -> {
-                navigateToSplash()
-            }
-            else -> {
-                prefs.edit().putString("f", "true").apply()
-                if (prefs.getString("f", "") == "true") {
-                    prefs.edit().putString("f", "false").apply()
-                }
-                if (prefs.getString("f", "") == "false") {
-                    prefs.edit().putString("f", "null").apply()
-                }
-            }
-        }
+    private fun completeWelcomeAndProceed() {
+        prefs.edit().putString("f", "null").apply()
+        navigateToSplash()
     }
 
     private fun navigateToSplash() {

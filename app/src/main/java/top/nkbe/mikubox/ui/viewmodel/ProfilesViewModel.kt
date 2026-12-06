@@ -36,12 +36,14 @@ data class ProfilesUiState(
     val groups: List<ProfileGroupChip> = emptyList(),
     val selectedGroupId: Long = 0L,
     val profiles: List<ProxyEntity> = emptyList(),
+    val trafficOverrides: Map<Long, Pair<Long, Long>> = emptyMap(),
     val selectedProxyId: Long = 0L,
     val selectedProxyName: String = "",
     val searchQuery: String = "",
     val searchExpanded: Boolean = false,
     val doubleColumn: Boolean = false,
     val alwaysShowAddress: Boolean = false,
+    val profileTrafficStatistics: Boolean = true,
     val customProfileName: String = "",
     @DrawableRes val bannerCharacterRes: Int = BannerSettingsCharacterImageView.resolveDrawable(null),
     @DrawableRes val homeBannerRes: Int = top.nkbe.mikubox.ui.theme.MikuBannerManager.getCurrentHomeBannerRes(),
@@ -59,6 +61,7 @@ class ProfilesViewModel : ViewModel(),
             selectedProxyId = DataStore.selectedProxy,
             doubleColumn = DataStore.doubleColumnProfileList,
             alwaysShowAddress = DataStore.alwaysShowAddress,
+            profileTrafficStatistics = DataStore.profileTrafficStatistics,
             customProfileName = DataStore.customProfileName,
             bannerCharacterRes = BannerSettingsCharacterImageView.resolveDrawable(
                 DataStore.bannerSettingsCharacter
@@ -172,8 +175,11 @@ class ProfilesViewModel : ViewModel(),
                     groups = chips,
                     selectedGroupId = currentGroupId,
                     profiles = applyFilter(profiles, query),
+                    trafficOverrides = emptyMap(),
                     selectedProxyId = DataStore.selectedProxy,
                     selectedProxyName = selectedName,
+                    alwaysShowAddress = DataStore.alwaysShowAddress,
+                    profileTrafficStatistics = DataStore.profileTrafficStatistics,
                     isLoading = false,
                 )
             }
@@ -261,7 +267,25 @@ class ProfilesViewModel : ViewModel(),
 
     // ProfileManager.Listener
     override suspend fun onAdd(profile: ProxyEntity) = scheduleCoalescedReload()
-    override suspend fun onUpdated(data: io.nekohasekai.sagernet.aidl.TrafficData) { /* traffic handled by StatsBar */ }
+    override suspend fun onUpdated(data: io.nekohasekai.sagernet.aidl.TrafficData) {
+        if (data.id <= 0L) return
+        allProfilesInGroup.firstOrNull { it.id == data.id }?.let { ent ->
+            ent.tx = data.tx
+            ent.rx = data.rx
+        }
+        _uiState.update { state ->
+            if (!state.profileTrafficStatistics || state.profiles.none { it.id == data.id }) {
+                state
+            } else {
+                val prev = state.trafficOverrides[data.id]
+                if (prev != null && prev.first == data.tx && prev.second == data.rx) {
+                    state
+                } else {
+                    state.copy(trafficOverrides = state.trafficOverrides + (data.id to (data.tx to data.rx)))
+                }
+            }
+        }
+    }
     override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) = scheduleCoalescedReload()
     override suspend fun onRemoved(groupId: Long, profileId: Long) = scheduleCoalescedReload()
 
@@ -276,6 +300,12 @@ class ProfilesViewModel : ViewModel(),
         when (key) {
             "double_column_profile_list" -> _uiState.update {
                 it.copy(doubleColumn = DataStore.doubleColumnProfileList)
+            }
+            Key.ALWAYS_SHOW_ADDRESS -> _uiState.update {
+                it.copy(alwaysShowAddress = DataStore.alwaysShowAddress)
+            }
+            Key.PROFILE_TRAFFIC_STATISTICS -> _uiState.update {
+                it.copy(profileTrafficStatistics = DataStore.profileTrafficStatistics)
             }
             "banner_settings_character" -> _uiState.update {
                 it.copy(

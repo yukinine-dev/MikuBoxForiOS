@@ -3,15 +3,15 @@ package moe.matsuri.nb4a;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonSerializationContext;
-import com.google.gson.JsonSerializer;
 import com.google.gson.ToNumberPolicy;
 import com.google.gson.TypeAdapter;
 import com.google.gson.TypeAdapterFactory;
 import com.google.gson.annotations.SerializedName;
 import com.google.gson.reflect.TypeToken;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonWriter;
 
-import java.lang.reflect.Type;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,18 +22,56 @@ public class SingBoxOptions {
 
     // base
 
-    // This Gson deliberately has no SingBoxOption hierarchy adapter.  Looking
-    // up a "delegate" from gsonSingbox selects the hierarchy adapter again and
-    // recursively invokes this serializer until Android exhausts its stack.
-    private static final Gson gsonDefault = new GsonBuilder()
-            .setNumberToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
-            .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
-            .setLenient()
-            .disableHtmlEscaping()
-            .create();
+    // Wrap every SingBoxOption via TypeAdapterFactory so nested SingBoxOption instances
+    // retain their _hack_config_map (tag, detour, multiplex, udp_over_tcp, default_domain_resolver)
+    // and _hack_custom_config merges when serialized recursively.
+    private static final TypeAdapterFactory SINGBOX_OPTION_ADAPTER_FACTORY = new TypeAdapterFactory() {
+        @SuppressWarnings("unchecked")
+        @Override
+        public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
+            if (!SingBoxOption.class.isAssignableFrom(type.getRawType())) {
+                return null;
+            }
+            final TypeAdapter<T> delegate = gson.getDelegateAdapter(this, type);
+            final TypeAdapter<Map<String, Object>> mapAdapter =
+                    (TypeAdapter<Map<String, Object>>) (TypeAdapter<?>) gson.getAdapter(Map.class);
+            return new TypeAdapter<T>() {
+                @Override
+                public void write(JsonWriter out, T value) throws IOException {
+                    if (value == null) {
+                        out.nullValue();
+                        return;
+                    }
+                    SingBoxOption src = (SingBoxOption) value;
+                    Map<String, Object> map;
+                    if (src instanceof CustomSingBoxOption) {
+                        map = ((CustomSingBoxOption) src).getBasicMap();
+                    } else {
+                        JsonElement tree = delegate.toJsonTree(value);
+                        map = mapAdapter.fromJsonTree(tree);
+                        if (map == null) {
+                            map = new HashMap<>();
+                        }
+                    }
+                    if (src._hack_config_map != null && !src._hack_config_map.isEmpty()) {
+                        Util.INSTANCE.mergeMap(map, src._hack_config_map);
+                    }
+                    if (src._hack_custom_config != null && !src._hack_custom_config.isBlank()) {
+                        Util.INSTANCE.mergeJSON(map, src._hack_custom_config);
+                    }
+                    mapAdapter.write(out, map);
+                }
+
+                @Override
+                public T read(JsonReader in) throws IOException {
+                    return delegate.read(in);
+                }
+            };
+        }
+    };
 
     private static final Gson gsonSingbox = new GsonBuilder()
-            .registerTypeHierarchyAdapter(SingBoxOption.class, new SingBoxOptionSerializer())
+            .registerTypeAdapterFactory(SINGBOX_OPTION_ADAPTER_FACTORY)
             .setPrettyPrinting()
             .setNumberToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
             .setObjectToNumberStrategy(ToNumberPolicy.LONG_OR_DOUBLE)
@@ -72,36 +110,6 @@ public class SingBoxOptions {
                 map = new HashMap<>();
             }
             return map;
-        }
-    }
-
-    // 自定义序列化器
-    public static class SingBoxOptionSerializer implements JsonSerializer<SingBoxOption> {
-        @Override
-        public JsonElement serialize(SingBoxOption src, Type typeOfSrc, JsonSerializationContext context) {
-            // 拿到原始的 delegate（默认序列化器）
-            TypeAdapter<?> delegate = gsonSingbox.getDelegateAdapter(
-                    new TypeAdapterFactory() {
-                        @Override
-                        public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
-                            return null; // 返回 null，表示只作为“跳过当前自定义”的 marker
-                        }
-                    },
-                    TypeToken.get(src.getClass())
-            );
-            Map<String, Object> map;
-            if (src instanceof CustomSingBoxOption) {
-                map = ((CustomSingBoxOption) src).getBasicMap();
-            } else {
-                map = gsonDefault.fromJson(gsonDefault.toJson(src), Map.class);
-            }
-            if (src._hack_config_map != null && !src._hack_config_map.isEmpty()) {
-                Util.INSTANCE.mergeMap(map, src._hack_config_map);
-            }
-            if (src._hack_custom_config != null && !src._hack_custom_config.isBlank()) {
-                Util.INSTANCE.mergeJSON(map, src._hack_custom_config);
-            }
-            return gsonSingbox.toJsonTree(map);
         }
     }
 
@@ -4754,6 +4762,65 @@ public class SingBoxOptions {
     }
 
     // sing-box Options 生成器已经坏了，以下是从 husi 抄的
+
+    public static class Outbound_NaiveOptions extends Outbound {
+
+        // Generate note: nested type DialerOptions
+        public String detour;
+
+        public String bind_interface;
+
+        public String inet4_bind_address;
+
+        public String inet6_bind_address;
+
+        public String protect_path;
+
+        public Integer routing_mark;
+
+        public Boolean reuse_addr;
+
+        public String connect_timeout;
+
+        public Boolean tcp_fast_open;
+
+        public Boolean tcp_multi_path;
+
+        public Boolean udp_fragment;
+
+        public String domain_strategy;
+
+        public String network_strategy;
+
+        public List<String> network_type;
+
+        public List<String> fallback_network_type;
+
+        public String fallback_delay;
+
+        // Generate note: nested type ServerOptions
+        public String server;
+
+        public Integer server_port;
+
+        public String username;
+
+        public String password;
+
+        public Integer insecure_concurrency;
+
+        public Map<String, Object> extra_headers;
+
+        public UDPOverTCPOptions udp_over_tcp;
+
+        public Boolean quic;
+
+        public String quic_congestion_control;
+
+        // Generate note: nested type OutboundTLSOptionsContainer
+        public OutboundTLSOptions tls;
+
+    }
 
     public static class Outbound_AnyTLSOptions extends Outbound {
 

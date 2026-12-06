@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ui.profile.*
 import moe.matsuri.nb4a.SingBoxOptions.MultiplexOptions
+import moe.matsuri.nb4a.plugin.Plugins
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSSettingsActivity
 import moe.matsuri.nb4a.proxy.anytls.toUri
@@ -324,7 +325,7 @@ data class ProxyEntity(
         return when (type) {
             TYPE_TROJAN_GO -> true
             TYPE_MIERU -> true
-            TYPE_NAIVE -> true
+            TYPE_NAIVE -> Plugins.getPluginExternal("naive-plugin") != null
             TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
             TYPE_NEKO -> true
             else -> false

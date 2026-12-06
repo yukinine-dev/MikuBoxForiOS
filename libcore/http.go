@@ -196,18 +196,23 @@ func (r *httpRequest) SetUserAgent(userAgent string) {
 }
 
 func (r *httpRequest) SetContent(content []byte) {
-	buffer := bytes.Buffer{}
-	buffer.Write(content)
-	r.request.Body = io.NopCloser(bytes.NewReader(buffer.Bytes()))
-	r.request.ContentLength = int64(len(content))
+	copied := bytes.Clone(content)
+	r.request.Body = io.NopCloser(bytes.NewReader(copied))
+	r.request.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(copied)), nil
+	}
+	r.request.ContentLength = int64(len(copied))
 }
 
 func (r *httpRequest) SetContentString(content string) {
 	r.SetContent([]byte(content))
 }
 
-func (r *httpRequest) Execute() (HTTPResponse, error) {
-	defer device.DeferPanicToError("http execute", func(err error) { log.Println(err) })
+func (r *httpRequest) Execute() (rsp HTTPResponse, err error) {
+	defer device.DeferPanicToError("http execute", func(err_ error) {
+		err = err_
+		log.Println(err_)
+	})
 	// full direct
 	if r.tryH3Direct && !r.trySocks5 {
 		return r.doH3Direct()
@@ -227,9 +232,37 @@ func (r *httpRequest) Execute() (HTTPResponse, error) {
 	return httpResp, nil
 }
 
-type requestFunc func() (response *http.Response, err error)
+type closeTransportBody struct {
+	io.ReadCloser
+	closeFn func()
+	once    sync.Once
+}
 
-func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
+func (b *closeTransportBody) Close() error {
+	err := b.ReadCloser.Close()
+	if b.closeFn != nil {
+		b.once.Do(b.closeFn)
+	}
+	return err
+}
+
+type requestFunc func(ctx context.Context) (response *http.Response, cleanup func(), err error)
+
+func cloneRequestWithContext(src *http.Request, ctx context.Context) *http.Request {
+	req := src.Clone(ctx)
+	if src.GetBody != nil {
+		if body, err := src.GetBody(); err == nil {
+			req.Body = body
+		}
+	}
+	return req
+}
+
+func (r *httpRequest) doH3Direct() (rsp HTTPResponse, err error) {
+	defer device.DeferPanicToError("http h3 direct", func(err_ error) {
+		err = err_
+		log.Println(err_)
+	})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -241,49 +274,57 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 
 	funcs := []requestFunc{
 		// Http(s) With Ech
-		func() (response *http.Response, err error) {
-			request := r.request.Clone(context.Background())
-			echClient := &http.Client{
-				Transport: &http.Transport{
-					DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-						var d net.Dialer
-						c, err := d.DialContext(ctx, network, addr)
-						if err != nil {
-							return c, err
-						}
-						domain := addr
-						if host, _, _ := net.SplitHostPort(addr); host != "" {
-							domain = host
-						}
-						echTls := ech.NewECHClientConfig(domain, &r.tls, gLocalDNSTransport)
-						return echTls.Client(ctx, c)
-					},
-					DisableKeepAlives: true,
+		func(ctx context.Context) (*http.Response, func(), error) {
+			request := cloneRequestWithContext(&r.request, ctx)
+			echTransport := &http.Transport{
+				DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+					var d net.Dialer
+					c, err := d.DialContext(ctx, network, addr)
+					if err != nil {
+						return c, err
+					}
+					domain := addr
+					if host, _, _ := net.SplitHostPort(addr); host != "" {
+						domain = host
+					}
+					echTls := ech.NewECHClientConfig(domain, &r.tls, gLocalDNSTransport)
+					return echTls.Client(ctx, c)
 				},
+				DisableKeepAlives: true,
 			}
-			return echClient.Do(request)
+			echClient := &http.Client{Transport: echTransport}
+			resp, err := echClient.Do(request)
+			if err != nil {
+				echTransport.CloseIdleConnections()
+				return nil, nil, err
+			}
+			return resp, echTransport.CloseIdleConnections, nil
 		},
 		// H3 HTTPS
-		func() (response *http.Response, err error) {
-			request := r.request.Clone(context.Background())
-			h3Client := &http.Client{
-				Transport: &http3.Transport{
-					TLSClientConfig: r.tls.Clone(),
-					QUICConfig: &quic.Config{
-						MaxIdleTimeout: time.Second,
-					},
+		func(ctx context.Context) (*http.Response, func(), error) {
+			request := cloneRequestWithContext(&r.request, ctx)
+			h3Transport := &http3.Transport{
+				TLSClientConfig: r.tls.Clone(),
+				QUICConfig: &quic.Config{
+					MaxIdleTimeout: time.Second,
 				},
 			}
-			return h3Client.Do(request)
+			h3Client := &http.Client{Transport: h3Transport}
+			resp, err := h3Client.Do(request)
+			if err != nil {
+				h3Transport.CloseIdleConnections()
+				return nil, nil, err
+			}
+			return resp, h3Transport.CloseIdleConnections, nil
 		},
 	}
 
-	if r.request.URL.Scheme == "http" {
+	if r.request.URL != nil && r.request.URL.Scheme == "http" {
 		funcs = funcs[:1]
 	}
 
 	for i, f := range funcs {
-		go func(f requestFunc) {
+		go func(idx int, fn requestFunc) {
 			defer device.DeferPanicToError("http", func(err error) { log.Println(err) })
 			defer func() {
 				if successCount.Load() == 0 {
@@ -295,7 +336,7 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 			}()
 
 			var t string
-			switch i {
+			switch idx {
 			case 0:
 				t = "http(s)"
 			case 1:
@@ -303,21 +344,34 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 			}
 
 			// 执行HTTP请求
-			rsp, err := f()
-			if rsp == nil || err != nil {
+			resp, cleanup, err := fn(ctx)
+			if resp == nil || err != nil {
 				mu.Lock()
 				finalErr = errors.Join(finalErr, fmt.Errorf("%s: %w", t, err))
 				mu.Unlock()
-				if rsp != nil && rsp.Body != nil {
-					rsp.Body.Close()
+				if resp != nil && resp.Body != nil {
+					resp.Body.Close()
+				}
+				if cleanup != nil {
+					cleanup()
 				}
 				return
 			}
 
+			if cleanup != nil && resp.Body != nil {
+				resp.Body = &closeTransportBody{
+					ReadCloser: resp.Body,
+					closeFn:    cleanup,
+				}
+			}
+
 			// 处理 HTTP 状态码
-			if rsp.StatusCode != http.StatusOK {
-				hr := &httpResponse{Response: rsp}
+			if resp.StatusCode != http.StatusOK {
+				hr := &httpResponse{Response: resp}
 				err = fmt.Errorf("%s: %s", t, hr.errorString())
+				if resp.Body != nil {
+					resp.Body.Close()
+				}
 				mu.Lock()
 				finalErr = errors.Join(finalErr, err)
 				mu.Unlock()
@@ -325,20 +379,30 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 			}
 
 			select {
-			case successCh <- rsp:
+			case successCh <- resp:
 				// 第一个成功的请求，不要关闭 body
 				successCount.Add(1)
 			default:
-				rsp.Body.Close()
+				if resp.Body != nil {
+					resp.Body.Close()
+				} else if cleanup != nil {
+					cleanup()
+				}
 			}
-		}(f)
+		}(i, f)
 	}
 
 	select {
 	case result := <-successCh:
 		return &httpResponse{Response: result}, nil
 	case <-ctx.Done():
-		return nil, finalErr
+		mu.Lock()
+		err := finalErr
+		mu.Unlock()
+		if err == nil {
+			err = ctx.Err()
+		}
+		return nil, err
 	}
 }
 

@@ -83,6 +83,9 @@ fun parseHysteria2(url: String): HysteriaBean {
         link.queryParameter("sni")?.also {
             sni = it
         }
+        link.queryParameter("alpn")?.also {
+            alpn = it
+        }
         link.queryParameter("insecure")?.also {
             allowInsecure = it == "1" || it == "true"
         }
@@ -156,6 +159,9 @@ fun HysteriaBean.toUri(): String {
         if (sni.isNotBlank()) {
             builder.addQueryParameter("sni", sni)
         }
+        if (alpn.isNotBlank() && alpn != "h3") {
+            builder.addQueryParameter("alpn", alpn.replace("\n", ","))
+        }
         if (obfuscation.isNotBlank()) {
             builder.addQueryParameter("obfs", "salamander")
             builder.addQueryParameter("obfs-password", obfuscation)
@@ -168,8 +174,9 @@ fun JSONObject.parseHysteria1Json(): HysteriaBean {
     // TODO parse HY2 JSON+YAML
     return HysteriaBean().apply {
         protocolVersion = 1
-        serverAddress = optString("server").substringBeforeLast(":")
-        serverPorts = optString("server").substringAfterLast(":")
+        val rawServer = optString("server")
+        serverAddress = rawServer.substringBeforeLast(":").removeSurrounding("[", "]")
+        serverPorts = rawServer.substringAfterLast(":", "")
         uploadMbps = getIntNya("up_mbps")
         downloadMbps = getIntNya("down_mbps")
         obfuscation = getStr("obfs")
@@ -264,7 +271,12 @@ fun isMultiPort(hyAddr: String): Boolean {
 }
 
 fun getFirstPort(portStr: String): Int {
-    return portStr.substringBefore(":").substringBefore(",").toIntOrNull() ?: 443
+    return portStr
+        .substringBefore(":")
+        .substringBefore("-")
+        .substringBefore(",")
+        .trim()
+        .toIntOrNull() ?: 443
 }
 
 fun HysteriaBean.canUseSingBox(): Boolean {
@@ -296,7 +308,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 recv_window_conn = bean.streamReceiveWindow.toLong()
             }
             if (bean.connectionReceiveWindow > 0) {
-                recv_window_conn = bean.connectionReceiveWindow.toLong()
+                recv_window = bean.connectionReceiveWindow.toLong()
             }
             tls = SingBoxOptions.OutboundTLSOptions().apply {
                 if (bean.sni.isNotBlank()) {
@@ -343,7 +355,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 if (bean.sni.isNotBlank()) {
                     server_name = bean.sni
                 }
-                alpn = listOf("h3")
+                alpn = if (bean.alpn.isNotBlank()) bean.alpn.listByLineOrComma() else listOf("h3")
                 if (bean.caText.isNotBlank()) {
                     certificate = bean.caText
                 }
@@ -358,11 +370,12 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
 
 fun hopPortsToSingboxList(s: String): List<String> {
     return s.split(",").mapNotNull {
-        val pRange = it.replace("-", ":")
-        if (pRange.split(":").size == 2) {
-            pRange
-        } else {
-            null
+        val pRange = it.trim().replace("-", ":")
+        val parts = pRange.split(":")
+        when (parts.size) {
+            2 -> if (parts[0].toIntOrNull() != null && parts[1].toIntOrNull() != null) pRange else null
+            1 -> if (parts[0].toIntOrNull() != null) "${parts[0]}:${parts[0]}" else null
+            else -> null
         }
     }
 }

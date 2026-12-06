@@ -29,6 +29,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -89,18 +90,31 @@ func init() {
 		}
 
 		// wait for response (timeout 5000 ms)
-		pfds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN | unix.POLLERR}}
-		nReady, err := unix.Poll(pfds, 5000)
-		if err != nil {
-			unix.Close(fd)
-			return nil, err
-		}
-		if nReady == 0 {
-			unix.Close(fd)
-			return nil, context.DeadlineExceeded
+		// android_res_nresult closes fd automatically once called; only close manually if we return before calling it.
+		deadline := time.Now().Add(5 * time.Second)
+		pfds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN | unix.POLLERR | unix.POLLHUP}}
+		for {
+			remainingMs := int(time.Until(deadline).Milliseconds())
+			if remainingMs <= 0 {
+				unix.Close(fd)
+				return nil, context.DeadlineExceeded
+			}
+			nReady, pollErr := unix.Poll(pfds, remainingMs)
+			if pollErr == unix.EINTR {
+				continue
+			}
+			if pollErr != nil {
+				unix.Close(fd)
+				return nil, pollErr
+			}
+			if nReady == 0 {
+				unix.Close(fd)
+				return nil, context.DeadlineExceeded
+			}
+			break
 		}
 
-		// read response into buffer
+		// read response into buffer (android_res_nresult closes fd unconditionally)
 		response := make([]byte, 8192)
 		_, n := callAndroidResNResult(fd, response)
 		if n < 0 {
@@ -108,6 +122,9 @@ func init() {
 		}
 		if n == 0 {
 			return nil, os.ErrInvalid
+		}
+		if n > len(response) {
+			return nil, errors.New("dns response truncated")
 		}
 		return response[:n], nil
 	}

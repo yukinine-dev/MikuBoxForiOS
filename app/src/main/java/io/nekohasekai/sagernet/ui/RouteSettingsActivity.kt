@@ -248,14 +248,17 @@ class RouteSettingsActivity(
             listener = this
         )
 
-        if (savedInstanceState == null) {
-            val editingId = intent.getLongExtra(EXTRA_ROUTE_ID, 0L)
-            DataStore.editingId = editingId
+        val targetEditingId = intent.getLongExtra(EXTRA_ROUTE_ID, 0L)
+        val needInitStore = savedInstanceState == null ||
+            (targetEditingId != 0L && DataStore.editingId != targetEditingId)
+
+        if (needInitStore) {
+            DataStore.editingId = targetEditingId
             runOnDefaultDispatcher {
-                if (editingId == 0L) {
+                if (targetEditingId == 0L) {
                     init(intent.getStringExtra(EXTRA_PACKAGE_NAME))
                 } else {
-                    val ruleEntity = SagerDatabase.rulesDao.getById(editingId)
+                    val ruleEntity = SagerDatabase.rulesDao.getById(targetEditingId)
                     if (ruleEntity == null) {
                         onMainDispatcher {
                             finish()
@@ -274,6 +277,8 @@ class RouteSettingsActivity(
                     DataStore.profileCacheStore.registerChangeListener(this@RouteSettingsActivity)
                 }
             }
+        } else {
+            DataStore.profileCacheStore.registerChangeListener(this@RouteSettingsActivity)
         }
     }
 

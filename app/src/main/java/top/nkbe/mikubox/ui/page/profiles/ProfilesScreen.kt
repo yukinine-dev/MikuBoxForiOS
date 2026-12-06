@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import android.text.format.Formatter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,8 +92,10 @@ data class ProfilesScreenCallbacks(
     val onOpenMoreMenu: () -> Unit,
     val onSelectProfile: (ProxyEntity) -> Unit,
     val onEditProfile: (ProxyEntity) -> Unit,
+    val onCloneProfile: (ProxyEntity) -> Unit = {},
     val onShareProfileQr: (ProxyEntity) -> Unit,
     val onCopyProfileLink: (ProxyEntity) -> Unit,
+    val onCopyUniversalLink: (ProxyEntity) -> Unit = {},
     val onDeleteProfile: (ProxyEntity) -> Unit,
     val onShowError: (String) -> Unit,
 )
@@ -210,6 +214,9 @@ fun ProfilesScreen(
                 ) { entity ->
                     val isSelected = entity.id == state.selectedProxyId
                     val horizontalPad = if (state.doubleColumn) 6.dp else 16.dp
+                    val liveTraffic = state.trafficOverrides[entity.id]
+                    val txBytes = liveTraffic?.first ?: entity.tx
+                    val rxBytes = liveTraffic?.second ?: entity.rx
                     Box(
                         modifier = Modifier
                             .offset(y = (-20).dp)
@@ -220,13 +227,18 @@ fun ProfilesScreen(
                             isSelected = isSelected,
                             compact = state.doubleColumn,
                             showAddress = state.alwaysShowAddress && !state.doubleColumn,
+                            showTraffic = state.profileTrafficStatistics,
+                            txBytes = txBytes,
+                            rxBytes = rxBytes,
                             onSelect = {
                                 viewModel.selectProxy(entity)
                                 callbacks.onSelectProfile(entity)
                             },
                             onEdit = { callbacks.onEditProfile(entity) },
+                            onClone = { callbacks.onCloneProfile(entity) },
                             onShareQr = { callbacks.onShareProfileQr(entity) },
                             onCopyLink = { callbacks.onCopyProfileLink(entity) },
+                            onCopyUniversalLink = { callbacks.onCopyUniversalLink(entity) },
                             onDelete = { callbacks.onDeleteProfile(entity) },
                             onShowError = callbacks.onShowError,
                         )
@@ -492,13 +504,19 @@ private fun ProfileNodeCard(
     isSelected: Boolean,
     compact: Boolean,
     showAddress: Boolean,
+    showTraffic: Boolean,
+    txBytes: Long,
+    rxBytes: Long,
     onSelect: () -> Unit,
     onEdit: () -> Unit,
+    onClone: () -> Unit,
     onShareQr: () -> Unit,
     onCopyLink: () -> Unit,
+    onCopyUniversalLink: () -> Unit,
     onDelete: () -> Unit,
     onShowError: (String) -> Unit,
 ) {
+    val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val ext = MikuTheme.extendedColors
@@ -575,6 +593,13 @@ private fun ProfileNodeCard(
                                 onEdit()
                             },
                         )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_copy)) },
+                            onClick = {
+                                menuExpanded = false
+                                onClone()
+                            },
+                        )
                         if (entity.type != ProxyEntity.TYPE_CHAIN && entity.nekoBean == null) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.share_qr_nfc)) },
@@ -588,6 +613,13 @@ private fun ProfileNodeCard(
                                 onClick = {
                                     menuExpanded = false
                                     onCopyLink()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("SN Link") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onCopyUniversalLink()
                                 },
                             )
                         }
@@ -647,6 +679,18 @@ private fun ProfileNodeCard(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                    }
+                    if (showTraffic && !compact && (txBytes > 0L || rxBytes > 0L)) {
+                        val trafficText = remember(txBytes, rxBytes, context) {
+                            "↑${Formatter.formatShortFileSize(context, txBytes)} ↓${Formatter.formatShortFileSize(context, rxBytes)}"
+                        }
+                        Text(
+                            text = trafficText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
 

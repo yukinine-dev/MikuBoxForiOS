@@ -420,9 +420,7 @@ class MainActivity : ThemedActivity(),
     override fun onResume() {
         super.onResume()
         MessageStore.setCurrentActivity(this)
-        if (DataStore.hideFromRecentApps) {
-            applyHideFromRecentApps(DataStore.hideFromRecentApps)
-        }
+        applyHideFromRecentApps(DataStore.hideFromRecentApps)
     }
 
     fun applyHideFromRecentApps(hide: Boolean) {
@@ -600,7 +598,7 @@ class MainActivity : ThemedActivity(),
             .setPositiveButton(R.string.action_download) { _, _ ->
                 launchCustomTab(pluginEntity.downloadLink)
             }
-            .setNeutralButton(android.R.string.cancel, null)
+            .setNegativeButton(android.R.string.cancel, null)
             .setNeutralButton(R.string.action_learn_more) { _, _ ->
                 launchCustomTab("https://matsuridayo.github.io/nb4a-plugin/")
             }
@@ -612,8 +610,9 @@ class MainActivity : ThemedActivity(),
         msg: String? = null,
         animate: Boolean = false,
     ) {
+        val previousState = DataStore.serviceState
         DataStore.serviceState = state
-        binding.fab.changeState(state, DataStore.serviceState, animate)
+        binding.fab.changeState(state, previousState, animate)
         binding.stats.changeState(state)
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
     }
@@ -722,6 +721,7 @@ class MainActivity : ThemedActivity(),
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         runOnUiThread {
             when (key) {
+                "hide_from_recent_apps" -> applyHideFromRecentApps(DataStore.hideFromRecentApps)
                 "disable_bottom_sheet_home" -> updateDrawerLockMode()
                 "home_banner_theme", "randomize_banner_on_launch" -> updateNavBannerImage()
                 "blur_bottom_status", "blur_bottom_blob_anim", "blur_bottom_radius", "blur_bottom_alpha" -> {

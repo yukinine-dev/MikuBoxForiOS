@@ -6,8 +6,10 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import top.nkbe.mikubox.ui.component.mikuComposeView
+import top.nkbe.mikubox.ui.page.profiles.ProfileSelectorScreen
 
-class SwitchActivity : ThemedActivity(R.layout.layout_empty),
+class SwitchActivity : ThemedActivity(),
     ConfigurationFragment.SelectCallback {
 
     override val isDialog = true
@@ -15,12 +17,16 @@ class SwitchActivity : ThemedActivity(R.layout.layout_empty),
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        supportFragmentManager.beginTransaction()
-            .replace(
-                R.id.fragment_holder,
-                ConfigurationFragment(true, null, R.string.action_switch)
-            )
-            .commitAllowingStateLoss()
+        setContentView(
+            mikuComposeView {
+                ProfileSelectorScreen(
+                    titleRes = R.string.action_switch,
+                    initialSelectedProfileId = DataStore.selectedProxy,
+                    onSelectProfile = ::returnProfile,
+                    onClose = ::finish,
+                )
+            }
+        )
     }
 
     override fun returnProfile(profileId: Long) {

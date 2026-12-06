@@ -15,8 +15,13 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -27,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.appcompat.R as AppCompatR
 import com.google.android.material.R as MaterialR
 import com.google.android.material.color.MaterialColors
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.utils.Theme
 import kotlin.math.max
 import kotlin.math.min
@@ -190,20 +197,50 @@ private val DefaultMikuDarkColors = darkColorScheme(
  */
 @Composable
 fun MikuBoxTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    trueBlack: Boolean = remember { DataStore.trueBlackEnabled },
+    darkTheme: Boolean? = null,
+    trueBlack: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val appTheme = remember { DataStore.appTheme }
+    val systemDark = isSystemInDarkTheme()
+    var storedAppTheme by remember { mutableIntStateOf(DataStore.appTheme) }
+    var storedTrueBlack by remember { mutableStateOf(DataStore.trueBlackEnabled) }
+    var storedNightTheme by remember { mutableIntStateOf(DataStore.nightTheme) }
 
-    val colorScheme = remember(context, darkTheme, trueBlack, appTheme) {
+    DisposableEffect(Unit) {
+        val listener = object : OnPreferenceDataStoreChangeListener {
+            override fun onPreferenceDataStoreChanged(
+                store: androidx.preference.PreferenceDataStore,
+                key: String,
+            ) {
+                when (key) {
+                    Key.APP_THEME -> storedAppTheme = DataStore.appTheme
+                    "true_dark_enabled" -> storedTrueBlack = DataStore.trueBlackEnabled
+                    Key.NIGHT_THEME -> storedNightTheme = DataStore.nightTheme
+                }
+            }
+        }
+        DataStore.configurationStore.registerChangeListener(listener)
+        onDispose {
+            DataStore.configurationStore.unregisterChangeListener(listener)
+        }
+    }
+
+    val effectiveDarkTheme = darkTheme ?: when (storedNightTheme) {
+        1 -> true
+        2 -> false
+        else -> Theme.usingNightMode() || systemDark
+    }
+    val effectiveTrueBlack = trueBlack ?: storedTrueBlack
+    val appTheme = storedAppTheme
+
+    val colorScheme = remember(context, effectiveDarkTheme, effectiveTrueBlack, appTheme) {
         val base = if (appTheme == Theme.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (effectiveDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
             resolveColorSchemeFromHostTheme(
                 context = context,
-                fallback = if (darkTheme) DefaultMikuDarkColors else DefaultMikuLightColors,
+                fallback = if (effectiveDarkTheme) DefaultMikuDarkColors else DefaultMikuLightColors,
             )
         }
 
@@ -216,7 +253,7 @@ fun MikuBoxTheme(
             onTertiaryContainer = ensureReadableOn(base.onTertiaryContainer, base.tertiaryContainer),
         )
 
-        if (darkTheme && trueBlack) {
+        if (effectiveDarkTheme && effectiveTrueBlack) {
             contrastGuarded.copy(
                 background = Color.Black,
                 surface = Color.Black,
@@ -231,13 +268,13 @@ fun MikuBoxTheme(
         }
     }
 
-    val extended = remember(darkTheme, trueBlack, colorScheme) {
-        val baseExt = if (darkTheme) DarkMikuExtended else LightMikuExtended
-        if (darkTheme && trueBlack) {
+    val extended = remember(effectiveDarkTheme, effectiveTrueBlack, colorScheme) {
+        val baseExt = if (effectiveDarkTheme) DarkMikuExtended else LightMikuExtended
+        if (effectiveDarkTheme && effectiveTrueBlack) {
             baseExt.copy(softPanel = Color(0xFF101817))
         } else {
             baseExt.copy(
-                softPanel = colorScheme.primaryContainer.copy(alpha = if (darkTheme) 0.22f else 0.35f),
+                softPanel = colorScheme.primaryContainer.copy(alpha = if (effectiveDarkTheme) 0.22f else 0.35f),
             )
         }
     }

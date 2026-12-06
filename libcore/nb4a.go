@@ -104,7 +104,7 @@ func Setup(process, cachePath, internalAssets, externalAssets string,
 		defer device.DeferPanicToError("Setup-go", func(err error) { log.Println(err) })
 		device.GoDebug(process)
 
-		pem, err := os.ReadFile(externalAssets + "ca.pem")
+		pem, err := os.ReadFile(filepath.Join(externalAssets, "ca.pem"))
 		if err == nil {
 			updateRootCACerts(pem)
 		}

@@ -109,15 +109,19 @@ class VpnService : BaseVpnService(),
         val ipv6Mode = DataStore.ipv6Mode
 
         // address
+        var hasIpv4 = false
+        var hasIpv6 = false
         val inet4Address = options.inet4Address
         while (inet4Address.hasNext()) {
             val address = inet4Address.next()
             builder.addAddress(address.address(), address.prefix())
+            hasIpv4 = true
         }
         val inet6Address = options.inet6Address
         while (inet6Address.hasNext()) {
             val address = inet6Address.next()
             builder.addAddress(address.address(), address.prefix())
+            hasIpv6 = true
         }
         if (options.autoRoute && options.dnsMode.value != Libbox.DNSModeDisabled) {
             val dnsServers = options.dnsServerAddress
@@ -126,19 +130,23 @@ class VpnService : BaseVpnService(),
 
         // route
         if (DataStore.bypassLan) {
-            resources.getStringArray(R.array.bypass_private_route).forEach {
-                val subnet = Subnet.fromString(it)!!
-                builder.addRoute(subnet.address.hostAddress!!, subnet.prefixSize)
+            if (hasIpv4) {
+                resources.getStringArray(R.array.bypass_private_route).forEach {
+                    val subnet = Subnet.fromString(it)!!
+                    builder.addRoute(subnet.address.hostAddress!!, subnet.prefixSize)
+                }
+                builder.addRoute(PRIVATE_VLAN4_ROUTER, 32)
+                builder.addRoute(FAKEDNS_VLAN4_CLIENT, 15)
             }
-            builder.addRoute(PRIVATE_VLAN4_ROUTER, 32)
-            builder.addRoute(FAKEDNS_VLAN4_CLIENT, 15)
             // https://issuetracker.google.com/issues/149636790
-            if (ipv6Mode != IPv6Mode.DISABLE) {
+            if (hasIpv6 && ipv6Mode != IPv6Mode.DISABLE) {
                 builder.addRoute("2000::", 3)
             }
         } else {
-            builder.addRoute("0.0.0.0", 0)
-            if (ipv6Mode != IPv6Mode.DISABLE) {
+            if (hasIpv4) {
+                builder.addRoute("0.0.0.0", 0)
+            }
+            if (hasIpv6 && ipv6Mode != IPv6Mode.DISABLE) {
                 builder.addRoute("::", 0)
             }
         }
@@ -150,7 +158,7 @@ class VpnService : BaseVpnService(),
         val proxyApps = DataStore.proxyApps
         var bypass = DataStore.bypass
         val needBypassRootUid = data.proxy!!.config.trafficMap.values.any {
-            it[0].hysteriaBean?.protocol == HysteriaBean.PROTOCOL_FAKETCP
+            it.firstOrNull()?.hysteriaBean?.protocol == HysteriaBean.PROTOCOL_FAKETCP
         }
 
         if (proxyApps || needBypassRootUid) {
@@ -212,7 +220,10 @@ class VpnService : BaseVpnService(),
 
         metered = DataStore.meteredNetwork
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(metered)
-        conn = builder.establish() ?: throw NullConnectionException()
+        val oldConn = conn
+        val newConn = builder.establish() ?: throw NullConnectionException()
+        conn = newConn
+        runCatching { oldConn?.close() }
 
         if (DataStore.soundOnConnect) {
            SoundPlayer.playConnect(this)

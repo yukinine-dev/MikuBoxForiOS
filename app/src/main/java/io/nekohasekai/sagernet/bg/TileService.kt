@@ -1,8 +1,10 @@
 package io.nekohasekai.sagernet.bg
 
+import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.net.VpnService as AndroidVpnService
+import android.os.Build
 import android.service.quicksettings.Tile
 import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.Key
@@ -120,11 +122,20 @@ class TileService : BaseTileService(), SagerConnection.Callback {
                         }
                         onMainDispatcher {
                             if (DataStore.serviceMode == Key.MODE_VPN && AndroidVpnService.prepare(this@TileService) != null) {
-                                @Suppress("DEPRECATION")
-                                startActivityAndCollapse(
-                                    Intent(this@TileService, VpnRequestActivity::class.java)
-                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
+                                val intent = Intent(this@TileService, VpnRequestActivity::class.java)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                    val pendingIntent = PendingIntent.getActivity(
+                                        this@TileService,
+                                        0,
+                                        intent,
+                                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                                    )
+                                    startActivityAndCollapse(pendingIntent)
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    startActivityAndCollapse(intent)
+                                }
                             } else {
                                 SagerNet.startService()
                             }

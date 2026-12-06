@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.ktx.isPreview
 import top.nkbe.mikubox.ui.component.LocalMikuBottomDockDp
 import top.nkbe.mikubox.ui.component.MikuHeroGlassPill
 import top.nkbe.mikubox.ui.component.MikuSegmentedTabs
@@ -121,6 +122,7 @@ data class SettingsScreenCallbacks(
     val onSetRemoteDns: (String) -> Unit,
     val onSetDomainStrategyRemote: (String) -> Unit,
     val onSetDirectDns: (String) -> Unit,
+    val onSetDomainStrategyDirect: (String) -> Unit = {},
     val onSetDomainStrategyServer: (String) -> Unit,
     val onSetEnableDnsRouting: (Boolean) -> Unit,
     val onSetEnableFakeDns: (Boolean) -> Unit,
@@ -129,6 +131,8 @@ data class SettingsScreenCallbacks(
     val onSetAllowAccess: (Boolean) -> Unit,
     val onSetConnectionTestConfig: (String, Int) -> Unit,
     val onSetEnableClashApi: (Boolean) -> Unit,
+    val onSetYacdUrl: (String) -> Unit = {},
+    val onSetHidePreviewDialog: (Boolean) -> Unit = {},
     val onSetNetworkChangeResetConnections: (Boolean) -> Unit,
     val onSetWakeResetConnections: (Boolean) -> Unit,
     val onSetGlobalAllowInsecure: (Boolean) -> Unit,
@@ -169,6 +173,8 @@ data class SettingsScreenCallbacks(
     val onSetDisableBottomSheet: (Boolean) -> Unit,
     val onSetDisableBottomSheetHome: (Boolean) -> Unit,
     val onSetDisableParticlesSheet: (Boolean) -> Unit,
+    val onSetDisableParticlesPref: (Boolean) -> Unit = {},
+    val onSetCategoryStyle: (String) -> Unit = {},
     val onPickSheetBanner: () -> Unit,
     val onDeleteSheetBanner: () -> Unit,
     val onToggleWeatherInfo: (Boolean) -> Unit,
@@ -293,6 +299,11 @@ fun SettingsScreen(
     val fabStyleOptions = remember(context) {
         val entries = resources.getStringArray(R.array.fab_style_entry)
         val values = resources.getStringArray(R.array.int_array_2)
+        entries.zip(values).map { ChoiceOption(it.first, it.second) }
+    }
+    val categoryStyleOptions = remember(context) {
+        val entries = resources.getStringArray(R.array.style_category_entries)
+        val values = resources.getStringArray(R.array.style_category_values)
         entries.zip(values).map { ChoiceOption(it.first, it.second) }
     }
 
@@ -677,6 +688,20 @@ fun SettingsScreen(
                             SettingsGroupDivider()
                             SettingsClickRow(
                                 iconRes = R.drawable.ic_domain,
+                                title = stringResource(R.string.domain_strategy_for_direct),
+                                valueText = state.domainStrategyForDirect,
+                                onClick = {
+                                    activeDialog = ActiveSettingDialog.SingleChoice(
+                                        title = context.getString(R.string.domain_strategy_for_direct),
+                                        options = dnsNetworkOptions,
+                                        selectedValue = state.domainStrategyForDirect,
+                                        onSelect = callbacks.onSetDomainStrategyDirect,
+                                    )
+                                },
+                            )
+                            SettingsGroupDivider()
+                            SettingsClickRow(
+                                iconRes = R.drawable.ic_domain,
                                 title = stringResource(R.string.domain_strategy_for_server),
                                 valueText = state.domainStrategyForServer,
                                 onClick = {
@@ -758,6 +783,41 @@ fun SettingsScreen(
                                 checked = state.enableClashAPI,
                                 onCheckedChange = callbacks.onSetEnableClashApi,
                             )
+                            AnimatedVisibility(
+                                visible = state.enableClashAPI,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut(),
+                            ) {
+                                Column {
+                                    SettingsGroupDivider()
+                                    SettingsClickRow(
+                                        iconRes = R.drawable.ic_wan,
+                                        title = "Yacd URL",
+                                        subtitle = state.yacdURL,
+                                        onClick = {
+                                            activeDialog = ActiveSettingDialog.TextInput(
+                                                title = "Yacd URL",
+                                                initialValue = state.yacdURL,
+                                                keyboardType = KeyboardType.Uri,
+                                                onConfirm = { raw ->
+                                                    val trimmed = raw.trim()
+                                                    if (trimmed.isNotEmpty()) callbacks.onSetYacdUrl(trimmed)
+                                                },
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                            if (isPreview) {
+                                SettingsGroupDivider()
+                                SettingsSwitchRow(
+                                    iconRes = R.drawable.ic_baseline_warning_24,
+                                    title = stringResource(R.string.preview),
+                                    subtitle = stringResource(R.string.hide),
+                                    checked = state.hidePreviewDialog,
+                                    onCheckedChange = callbacks.onSetHidePreviewDialog,
+                                )
+                            }
                             SettingsGroupDivider()
                             SettingsSwitchRow(
                                 iconRes = R.drawable.ic_baseline_flip_camera_android_24,
@@ -1213,6 +1273,28 @@ fun SettingsScreen(
                                 checked = state.disableParticlesSheet,
                                 enabled = !(state.disableBottomSheet && state.disableBottomSheetHome),
                                 onCheckedChange = callbacks.onSetDisableParticlesSheet,
+                            )
+                            SettingsGroupDivider()
+                            SettingsSwitchRow(
+                                iconRes = R.drawable.ic_toggle_switch,
+                                title = stringResource(R.string.disable_particles_title),
+                                subtitle = stringResource(R.string.disable_particles_pref_summary),
+                                checked = state.disableParticlesPref,
+                                onCheckedChange = callbacks.onSetDisableParticlesPref,
+                            )
+                            SettingsGroupDivider()
+                            SettingsClickRow(
+                                iconRes = R.drawable.ic_baseline_layers_24,
+                                title = stringResource(R.string.category_style_title),
+                                valueText = categoryStyleOptions.labelFor(state.categoryStyle),
+                                onClick = {
+                                    activeDialog = ActiveSettingDialog.SingleChoice(
+                                        title = context.getString(R.string.category_style_title),
+                                        options = categoryStyleOptions,
+                                        selectedValue = state.categoryStyle,
+                                        onSelect = callbacks.onSetCategoryStyle,
+                                    )
+                                },
                             )
                             SettingsGroupDivider()
                             SettingsClickRow(

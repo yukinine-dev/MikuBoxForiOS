@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
 
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/constant"
@@ -51,7 +52,11 @@ func ResetAllConnections(system bool) {
 		log.Println("Reset system connections done")
 		return
 	}
-	_, err := commandServer.StartedService.CloseAllConnections(context.Background(), &emptypb.Empty{})
+	started := commandServer.StartedService
+	if started == nil {
+		return
+	}
+	_, err := started.CloseAllConnections(context.Background(), &emptypb.Empty{})
 	if err != nil {
 		log.Println("Reset user connections:", err)
 	}
@@ -79,9 +84,14 @@ func StartCommandServer() error {
 }
 
 func StartOrReloadService(configContent string, options *libbox.OverrideOptions) error {
+	if commandServer == nil {
+		return fmt.Errorf("command server not created")
+	}
 	// A reload builds a new router; the old tracker stays attached to the old
 	// one. Drop it so the next SetV2rayStats re-attaches.
+	v2apiMu.Lock()
 	v2api = nil
+	v2apiMu.Unlock()
 	resolvedConfig, err := resolveGeoRuleSets(configContent)
 	if err != nil {
 		return err
@@ -98,7 +108,12 @@ func StartOrReloadService(configContent string, options *libbox.OverrideOptions)
 }
 
 func CloseService() error {
+	v2apiMu.Lock()
 	v2api = nil
+	v2apiMu.Unlock()
+	if commandServer == nil {
+		return nil
+	}
 	// Tearing down the gVisor TUN stack runs the same deep code on the
 	// JNI-entered goroutine, so keep it off the capped stack as well.
 	return runOnFreshStack(func() error {
@@ -138,7 +153,14 @@ func WakeService() {
 }
 
 func SelectOutbound(groupTag string, outboundTag string) error {
-	_, err := commandServer.StartedService.SelectOutbound(
+	if commandServer == nil {
+		return fmt.Errorf("command server not created")
+	}
+	started := commandServer.StartedService
+	if started == nil {
+		return fmt.Errorf("service not started")
+	}
+	_, err := started.SelectOutbound(
 		context.Background(),
 		&daemon.SelectOutboundRequest{
 			GroupTag:    groupTag,
@@ -156,7 +178,11 @@ func UrlTestGroup(groupTag string) (err error) {
 	if commandServer == nil {
 		return fmt.Errorf("command server not created")
 	}
-	_, err = commandServer.StartedService.URLTest(
+	started := commandServer.StartedService
+	if started == nil {
+		return fmt.Errorf("service not started")
+	}
+	_, err = started.URLTest(
 		context.Background(),
 		&daemon.URLTestRequest{
 			OutboundTag: groupTag,
@@ -171,7 +197,11 @@ func runningBox() *box.Box {
 	if commandServer == nil {
 		return nil
 	}
-	instance := commandServer.StartedService.Instance()
+	started := commandServer.StartedService
+	if started == nil {
+		return nil
+	}
+	instance := started.Instance()
 	if instance == nil {
 		return nil
 	}
@@ -181,36 +211,45 @@ func runningBox() *box.Box {
 // v2api tracks per-outbound traffic. libbox's TrafficManager only reports
 // global totals, so the v2ray stats service is attached to the running router
 // the same way the old boxapi.SbV2rayServer was.
-var v2api *v2rayapi.StatsService
+var (
+	v2apiMu sync.Mutex
+	v2api   *v2rayapi.StatsService
+)
 
 func SetV2rayStats(outbounds string) {
 	instance := runningBox()
 	if instance == nil {
 		return
 	}
+	v2apiMu.Lock()
+	defer v2apiMu.Unlock()
 	if v2api != nil {
 		log.Println("duplicate call of SetV2rayStats")
 		return
 	}
-	v2api = v2rayapi.NewStatsService(option.V2RayStatsServiceOptions{
+	stats := v2rayapi.NewStatsService(option.V2RayStatsServiceOptions{
 		Enabled:   true,
 		Outbounds: strings.Split(outbounds, "\n"),
 	})
-	if v2api == nil {
+	if stats == nil {
 		return
 	}
+	v2api = stats
 	instance.Router().AppendTracker(v2api)
 }
 
 func QueryStats(tag, direct string) int64 {
-	if v2api == nil {
+	v2apiMu.Lock()
+	api := v2api
+	v2apiMu.Unlock()
+	if api == nil {
 		return 0
 	}
-	response, err := v2api.GetStats(context.Background(), &v2rayapi.GetStatsRequest{
+	response, err := api.GetStats(context.Background(), &v2rayapi.GetStatsRequest{
 		Name:   fmt.Sprintf("outbound>>>%s>>>traffic>>>%s", tag, direct),
 		Reset_: true,
 	})
-	if err != nil {
+	if err != nil || response == nil || response.Stat == nil {
 		return 0
 	}
 	return response.Stat.Value

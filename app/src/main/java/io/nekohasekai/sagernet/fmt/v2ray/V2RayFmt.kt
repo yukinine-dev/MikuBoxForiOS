@@ -238,7 +238,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
 
     url.queryParameter("packetEncoding")?.let {
         when (it) {
-            "packet" -> packetEncoding = 1
+            "packetaddr", "packet" -> packetEncoding = 1
             "xudp" -> packetEncoding = 2
         }
     }
@@ -271,14 +271,16 @@ private fun tryResolveVmess4Kitsunebi(server: String): VMessBean {
         throw IllegalStateException("invalid kitsunebi format")
     }
     val arr21 = arr1[0].split(':')
-    val arr22 = arr1[1].split(':')
-    if (arr21.count() != 2) {
+    if (arr21.count() != 2 || !arr1[1].contains(':')) {
         throw IllegalStateException("invalid kitsunebi format")
     }
+    val parsedHost = arr1[1].substringBeforeLast(':').removeSurrounding("[", "]")
+    val parsedPort = arr1[1].substringAfterLast(':', "").toIntOrNull()
+        ?: throw IllegalStateException("invalid kitsunebi format")
 
     return VMessBean().apply {
-        serverAddress = arr22[0]
-        serverPort = NGUtil.parseInt(arr22[1])
+        serverAddress = parsedHost
+        serverPort = parsedPort
         uuid = arr21[1]
         encryption = arr21[0]
         if (indexSplit < 0) return@apply

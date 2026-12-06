@@ -175,6 +175,7 @@ class SettingsFragment : ToolbarFragment() {
                 },
                 onSetHideFromRecentApps = { enabled ->
                     DataStore.hideFromRecentApps = enabled
+                    (activity as? MainActivity)?.applyHideFromRecentApps(enabled)
                 },
                 onSetLogLevel = { level ->
                     DataStore.logLevel = level
@@ -186,8 +187,11 @@ class SettingsFragment : ToolbarFragment() {
                 },
                 onSetProxyApps = { enabled ->
                     DataStore.proxyApps = enabled
-                    if (enabled) DataStore.dirty = true
-                    startActivity(Intent(requireContext(), AppManagerActivity::class.java))
+                    needReload()
+                    if (enabled) {
+                        DataStore.dirty = true
+                        startActivity(Intent(requireContext(), AppManagerActivity::class.java))
+                    }
                 },
                 onSetBypassLan = { enabled ->
                     DataStore.bypassLan = enabled
@@ -224,13 +228,19 @@ class SettingsFragment : ToolbarFragment() {
                 },
                 onSetDomainStrategyRemote = { strategy ->
                     DataStore.configurationStore.putString("domain_strategy_for_remote", strategy)
+                    needReload()
                 },
                 onSetDirectDns = { dns ->
                     DataStore.directDns = dns
                     needReload()
                 },
+                onSetDomainStrategyDirect = { strategy ->
+                    DataStore.configurationStore.putString("domain_strategy_for_direct", strategy)
+                    needReload()
+                },
                 onSetDomainStrategyServer = { strategy ->
                     DataStore.configurationStore.putString("domain_strategy_for_server", strategy)
+                    needReload()
                 },
                 onSetEnableDnsRouting = { enabled ->
                     DataStore.enableDnsRouting = enabled
@@ -259,6 +269,12 @@ class SettingsFragment : ToolbarFragment() {
                 onSetEnableClashApi = { enabled ->
                     DataStore.enableClashAPI = enabled
                     needReload()
+                },
+                onSetYacdUrl = { url ->
+                    DataStore.yacdURL = url
+                },
+                onSetHidePreviewDialog = { enabled ->
+                    DataStore.hidePreviewDialog = enabled
                 },
                 onSetNetworkChangeResetConnections = { enabled ->
                     DataStore.networkChangeResetConnections = enabled
@@ -440,6 +456,12 @@ class SettingsFragment : ToolbarFragment() {
                 },
                 onSetDisableParticlesSheet = { enabled ->
                     DataStore.disableParticlesSheet = enabled
+                },
+                onSetDisableParticlesPref = { enabled ->
+                    DataStore.disableParticlesPref = enabled
+                },
+                onSetCategoryStyle = { style ->
+                    DataStore.categoryStyle = style
                 },
                 onPickSheetBanner = {
                     pickSheetBannerImage.launch(

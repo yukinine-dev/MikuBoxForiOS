@@ -212,6 +212,7 @@ class ProfileJsonEditorDialogFragment : DialogFragment() {
     private fun saveAndClose() {
         formatText()?.let { formatted ->
             writeCurrentText(formatted)
+            DataStore.dirty = true
             onSaved?.invoke(formatted)
             dismissAllowingStateLoss()
         }

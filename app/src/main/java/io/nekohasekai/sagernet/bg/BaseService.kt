@@ -179,6 +179,7 @@ class BaseService {
         fun reload() {
             if (DataStore.selectedProxy == 0L) {
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
+                return
             }
             if (canReloadSelector()) {
                 val ent = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
@@ -186,6 +187,14 @@ class BaseService {
                 if (tag.isNotBlank() && ent != null) {
                     // select from GUI
                     Libcore.selectOutbound(TAG_PROXY, tag)
+                    DataStore.currentProfile = ent.id
+                    data.proxy?.looper?.selectMain(ent.id)
+                    val newTitle = ServiceNotification.genTitle(ent)
+                    data.proxy?.displayProfileName = newTitle
+                    data.binder.launch {
+                        data.notification?.postNotificationTitle(newTitle)
+                        data.binder.broadcast { it.cbSelectorUpdate(ent.id) }
+                    }
                 }
                 return
             }
@@ -198,8 +207,10 @@ class BaseService {
         }
 
         fun canReloadSelector(): Boolean {
+            if (data.state != State.Connected) return false
             if ((data.proxy?.config?.selectorGroupId ?: -1L) < 0) return false
             val ent = SagerDatabase.proxyDao.getById(DataStore.selectedProxy) ?: return false
+            if (data.proxy?.config?.profileTagMap?.containsKey(ent.id) != true) return false
             val tmpBox = ProxyInstance(ent)
             tmpBox.buildConfigTmp()
             if (tmpBox.lastSelectorGroupId == data.proxy?.lastSelectorGroupId) {

@@ -50,6 +50,30 @@ import top.nkbe.mikubox.ui.component.MikuSoftPanelHero
 import top.nkbe.mikubox.ui.theme.MikuTheme
 import top.nkbe.mikubox.ui.theme.mikuContrastColor
 
+private val ANSI_ESCAPE_REGEX = Regex("\\u001B\\[[;\\d]*m")
+
+private fun stripAnsi(raw: String): String =
+    if (raw.contains('\u001B')) raw.replace(ANSI_ESCAPE_REGEX, "") else raw
+
+private fun isErrorLogLine(cleanLine: String): Boolean =
+    cleanLine.contains("ERROR[") ||
+        cleanLine.contains("ERROR ") ||
+        cleanLine.contains("[Error]") ||
+        cleanLine.contains("FATAL[") ||
+        cleanLine.contains("FATAL ") ||
+        cleanLine.contains("PANIC[") ||
+        cleanLine.contains("panic:")
+
+private fun isWarnLogLine(cleanLine: String): Boolean =
+    cleanLine.contains("WARN[") ||
+        cleanLine.contains("WARN ") ||
+        cleanLine.contains("[Warning]")
+
+private fun isInfoLogLine(cleanLine: String): Boolean =
+    cleanLine.contains("INFO[") ||
+        cleanLine.contains("INFO ") ||
+        cleanLine.contains("[Info]")
+
 enum class LogFilter(val label: String) {
     ALL("All"),
     INFO("Info"),
@@ -75,14 +99,16 @@ fun LogcatScreen(
     var selectedFilter by remember { mutableStateOf(LogFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val filteredLines = remember(lines, selectedFilter, searchQuery) {
+    val sanitizedLines = remember(lines) { lines.map(::stripAnsi) }
+
+    val filteredLines = remember(sanitizedLines, selectedFilter, searchQuery) {
         val q = searchQuery.trim().lowercase()
-        lines.filter { line ->
+        sanitizedLines.filter { line ->
             val matchLevel = when (selectedFilter) {
                 LogFilter.ALL -> true
-                LogFilter.INFO -> line.contains("INFO[") || line.contains("[Info]")
-                LogFilter.WARN -> line.contains("WARN[") || line.contains("[Warning]")
-                LogFilter.ERROR -> line.contains("ERROR[") || line.contains("[Error]")
+                LogFilter.INFO -> isInfoLogLine(line)
+                LogFilter.WARN -> isWarnLogLine(line)
+                LogFilter.ERROR -> isErrorLogLine(line)
             }
             val matchQuery = q.isEmpty() || line.lowercase().contains(q)
             matchLevel && matchQuery
@@ -230,9 +256,9 @@ fun LogcatScreen(
                                 key = { idx, _ -> idx },
                             ) { _, line ->
                                 val lineColor = when {
-                                    line.contains("ERROR[") || line.contains("[Error]") -> colors.error
-                                    line.contains("WARN[") || line.contains("[Warning]") -> ext.warning
-                                    line.contains("INFO[") || line.contains("[Info]") -> ext.success
+                                    isErrorLogLine(line) -> colors.error
+                                    isWarnLogLine(line) -> ext.warning
+                                    isInfoLogLine(line) -> ext.success
                                     else -> colors.onSurfaceVariant
                                 }
                                 Text(

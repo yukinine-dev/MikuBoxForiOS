@@ -2,11 +2,9 @@ package io.nekohasekai.sagernet.fmt.socks
 
 import io.nekohasekai.sagernet.ktx.decodeBase64UrlSafe
 import io.nekohasekai.sagernet.ktx.toLink
-import io.nekohasekai.sagernet.ktx.unUrlSafe
 import io.nekohasekai.sagernet.ktx.urlSafe
 import moe.matsuri.nb4a.SingBoxOptions
 import moe.matsuri.nb4a.utils.NGUtil
-import moe.matsuri.nb4a.utils.Util
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -29,8 +27,10 @@ fun parseSOCKS(link: String): SOCKSBean {
         if (password.isNullOrBlank() && !username.isNullOrBlank()) {
             try {
                 val n = username.decodeBase64UrlSafe()
-                username = n.substringBefore(":")
-                password = n.substringAfter(":")
+                if (n.contains(":")) {
+                    username = n.substringBefore(":")
+                    password = n.substringAfter(":")
+                }
             } catch (_: Exception) {
             }
         }
@@ -43,7 +43,7 @@ fun SOCKSBean.toUri(): String {
     if (!username.isNullOrBlank()) builder.username(username)
     if (!password.isNullOrBlank()) builder.password(password)
     if (!name.isNullOrBlank()) builder.encodedFragment(name.urlSafe())
-    return builder.toLink("socks${protocolVersion()}")
+    return builder.toLink("socks${protocolVersionName()}")
 
 }
 

@@ -230,12 +230,26 @@ class ConfigurationFragment @JvmOverloads constructor(
                             val isSub = DataStore.currentGroup().type == GroupType.SUBSCRIPTION
                             startActivity(entity.settingIntent(requireContext(), isSub))
                         },
+                        onCloneProfile = { entity ->
+                            runOnDefaultDispatcher {
+                                val cloned = entity.requireBean().clone()
+                                ProfileManager.createProfile(entity.groupId, cloned)
+                                onMainDispatcher {
+                                    snackbar(resources.getQuantityString(R.plurals.added, 1, 1)).show()
+                                }
+                            }
+                        },
                         onShareProfileQr = { entity ->
                             val link = if (entity.haveStandardLink()) entity.toStdLink() else entity.requireBean().toUniversalLink()
                             QRCodeDialog(link, entity.displayName()).showAllowingStateLoss(parentFragmentManager)
                         },
                         onCopyProfileLink = { entity ->
                             val link = if (entity.haveStandardLink()) entity.toStdLink() else entity.requireBean().toUniversalLink()
+                            val ok = SagerNet.trySetPrimaryClip(link)
+                            snackbar(if (ok) R.string.action_export_msg else R.string.action_export_err).show()
+                        },
+                        onCopyUniversalLink = { entity ->
+                            val link = entity.requireBean().toUniversalLink()
                             val ok = SagerNet.trySetPrimaryClip(link)
                             snackbar(if (ok) R.string.action_export_msg else R.string.action_export_err).show()
                         },
@@ -466,17 +480,17 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val proxies = mutableListOf<AbstractBean>()
                     if (fileName != null && fileName.endsWith(".zip")) {
                         // try parse wireguard zip
-                        val zip =
-                            ZipInputStream(requireContext().contentResolver.openInputStream(file)!!)
-                        while (true) {
-                            val entry = zip.nextEntry ?: break
-                            if (entry.isDirectory) continue
-                            val fileText = zip.bufferedReader().readText()
-                            RawUpdater.parseRaw(fileText, entry.name)
-                                ?.let { pl -> proxies.addAll(pl) }
-                            zip.closeEntry()
+                        ZipInputStream(requireContext().contentResolver.openInputStream(file)!!).use { zip ->
+                            while (true) {
+                                val entry = zip.nextEntry ?: break
+                                if (!entry.isDirectory) {
+                                    val fileText = zip.readBytes().toString(Charsets.UTF_8)
+                                    RawUpdater.parseRaw(fileText, entry.name)
+                                        ?.let { pl -> proxies.addAll(pl) }
+                                }
+                                zip.closeEntry()
+                            }
                         }
-                        zip.closeQuietly()
                     } else {
                         val fileText =
                             requireContext().contentResolver.openInputStream(file)!!.use {
@@ -960,28 +974,24 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 continue
                             }
                             try {
-                                if (icmpPing) {
-                                    // removed
-                                } else {
-                                    val socket =
-                                        SagerNet.underlyingNetwork?.socketFactory?.createSocket()
-                                            ?: Socket()
-                                    try {
-                                        socket.soTimeout = 3000
-                                        socket.bind(InetSocketAddress(0))
-                                        val start = SystemClock.elapsedRealtime()
-                                        socket.connect(
-                                            InetSocketAddress(
-                                                address, profile.requireBean().serverPort
-                                            ), 3000
-                                        )
-                                        if (!isActive) break
-                                        profile.status = 1
-                                        profile.ping = (SystemClock.elapsedRealtime() - start).toInt()
-                                        test.update(profile)
-                                    } finally {
-                                        socket.closeQuietly()
-                                    }
+                                val socket =
+                                    SagerNet.underlyingNetwork?.socketFactory?.createSocket()
+                                        ?: Socket()
+                                try {
+                                    socket.soTimeout = 3000
+                                    socket.bind(InetSocketAddress(0))
+                                    val start = SystemClock.elapsedRealtime()
+                                    socket.connect(
+                                        InetSocketAddress(
+                                            address, profile.requireBean().serverPort
+                                        ), 3000
+                                    )
+                                    if (!isActive) break
+                                    profile.status = 1
+                                    profile.ping = (SystemClock.elapsedRealtime() - start).toInt()
+                                    test.update(profile)
+                                } finally {
+                                    socket.closeQuietly()
                                 }
                             } catch (e: Exception) {
                                 if (!isActive) break

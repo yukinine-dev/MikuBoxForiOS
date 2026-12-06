@@ -154,7 +154,7 @@ object Util {
 
     fun mergeJSON(dst: MutableMap<String, Any?>, j: String) {
         if (j.isBlank()) return
-        val src = JavaUtil.gson.fromJson(j, dst.javaClass)
+        val src = JavaUtil.gson.fromJson(j, dst.javaClass) ?: return
         mergeMap(dst, src)
     }
 

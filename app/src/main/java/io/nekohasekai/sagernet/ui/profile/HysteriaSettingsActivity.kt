@@ -89,7 +89,7 @@ class HysteriaSettingsActivity : ProfileSettingsActivity<HysteriaBean>() {
                 //
                 authType.isVisible = false
                 protocol.isVisible = false
-                alpn.isVisible = false
+                alpn.isVisible = true
                 //
                 findPreference<EditTextPreference>(Key.SERVER_STREAM_RECEIVE_WINDOW)!!.isVisible =
                     false

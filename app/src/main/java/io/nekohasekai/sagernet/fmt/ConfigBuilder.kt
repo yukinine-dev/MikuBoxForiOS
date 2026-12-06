@@ -20,13 +20,15 @@ import io.nekohasekai.sagernet.fmt.ssh.buildSingBoxOutboundSSHBean
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.tuic.buildSingBoxOutboundTuicBean
 import io.nekohasekai.sagernet.fmt.juicity.JuicityBean
-import io.nekohasekai.sagernet.fmt.juicity.buildSingBoxOutboundJuicityBean
+import io.nekohasekai.sagernet.fmt.naive.NaiveBean
+import io.nekohasekai.sagernet.fmt.naive.buildSingBoxOutboundNaiveBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.fmt.wireguard.buildSingBoxEndpointWireGuardBean
 import io.nekohasekai.sagernet.ktx.isIpAddress
 import io.nekohasekai.sagernet.ktx.mkPort
+import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.utils.PackageCache
 import moe.matsuri.nb4a.*
 import moe.matsuri.nb4a.SingBoxOptions.*
@@ -85,7 +87,10 @@ fun buildConfig(
     val selectorNames = ArrayList<String>()
     val group = SagerDatabase.groupDao.getById(proxy.groupId)
 
-    fun ProxyEntity.resolveChainInternal(): MutableList<ProxyEntity> {
+    fun ProxyEntity.resolveChainInternal(visited: MutableSet<Long> = hashSetOf()): MutableList<ProxyEntity> {
+        if (!visited.add(id)) {
+            throw IllegalStateException("Circular proxy chain detected (id=$id)")
+        }
         val bean = requireBean()
         if (bean is ChainBean) {
             val beans = SagerDatabase.proxyDao.getEntities(bean.proxies)
@@ -93,10 +98,12 @@ fun buildConfig(
             val beanList = ArrayList<ProxyEntity>()
             for (proxyId in bean.proxies) {
                 val item = beansMap[proxyId] ?: continue
-                beanList.addAll(item.resolveChainInternal())
+                beanList.addAll(item.resolveChainInternal(visited))
             }
+            visited.remove(id)
             return beanList.asReversed()
         }
+        visited.remove(id)
         return mutableListOf(this)
     }
 
@@ -113,8 +120,8 @@ fun buildConfig(
 
     fun ProxyEntity.resolveChain(): MutableList<ProxyEntity> {
         val thisGroup = SagerDatabase.groupDao.getById(groupId)
-        val frontProxy = thisGroup?.frontProxy?.let { SagerDatabase.proxyDao.getById(it) }
-        val landingProxy = thisGroup?.landingProxy?.let { SagerDatabase.proxyDao.getById(it) }
+        val frontProxy = thisGroup?.frontProxy?.takeIf { it != id }?.let { SagerDatabase.proxyDao.getById(it) }
+        val landingProxy = thisGroup?.landingProxy?.takeIf { it != id }?.let { SagerDatabase.proxyDao.getById(it) }
         val list = resolveChainInternal()
         if (frontProxy != null) {
             list.add(frontProxy)
@@ -375,7 +382,10 @@ fun buildConfig(
                             buildSingBoxOutboundTuicBean(bean)
 
                         is JuicityBean ->
-                            buildSingBoxOutboundJuicityBean(bean)
+                            throw IllegalStateException("Juicity is not supported in the current sing-box core")
+
+                        is NaiveBean ->
+                            buildSingBoxOutboundNaiveBean(bean)
 
                         is SOCKSBean ->
                             buildSingBoxOutboundSocksBean(bean)
@@ -408,12 +418,14 @@ fun buildConfig(
                 // internal & external
                 currentOutbound.apply {
                     // udp over tcp
-                    try {
-                        val sUoT = bean.javaClass.getField("sUoT").get(bean)
-                        if (sUoT is Boolean && sUoT) {
-                            _hack_config_map["udp_over_tcp"] = true
+                    if (this !is Outbound_NaiveOptions) {
+                        try {
+                            val sUoT = bean.javaClass.getField("sUoT").get(bean)
+                            if (sUoT is Boolean && sUoT) {
+                                _hack_config_map["udp_over_tcp"] = true
+                            }
+                        } catch (_: Exception) {
                         }
-                    } catch (_: Exception) {
                     }
 
                     // don't loopback
@@ -506,6 +518,13 @@ fun buildConfig(
                     interrupt_exist_connections = group.loadBalanceInterruptExistConnections
                     outbounds = tagMap.values.toList()
                 })
+                val lbTag = tagMap[proxy.id]
+                val lbEntities = if (lbTag != null && lbTag != TAG_PROXY) {
+                    trafficMap.remove(lbTag)
+                } else {
+                    null
+                }
+                trafficMap[TAG_PROXY] = lbEntities ?: listOf(proxy)
             } else {
                 outbounds.add(0, Outbound_SelectorOptions().apply {
                     type = "selector"
@@ -527,14 +546,16 @@ fun buildConfig(
             if (rule.packages.isNotEmpty()) {
                 PackageCache.awaitLoadSync()
             }
-            val uidList = rule.packages.map {
-                if (!isVPN) {
+            if (rule.packages.isNotEmpty() && !isVPN) {
+                runOnMainDispatcher {
                     Toast.makeText(
                         SagerNet.application,
                         SagerNet.application.getString(R.string.route_need_vpn, rule.displayName()),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+            }
+            val uidList = rule.packages.map {
                 PackageCache[it]?.takeIf { uid -> uid >= 1000 }
             }.toHashSet().filterNotNull()
             val ruleSets = mutableListOf<RuleSet>()
@@ -596,7 +617,13 @@ fun buildConfig(
 
                 when (rule.outbound) {
                     -1L -> {
-                        userDNSRuleList += makeDnsRuleObj().apply { server = "dns-direct" }
+                        userDNSRuleList += makeDnsRuleObj().apply {
+                            server = "dns-direct"
+                            val directStrategy = SingBoxOptionsUtil.domainStrategy("dns-direct")
+                            if (!useFakeDns && directStrategy.isNotEmpty()) {
+                                _hack_config_map["strategy"] = directStrategy
+                            }
+                        }
                     }
 
                     0L -> {
@@ -636,11 +663,13 @@ fun buildConfig(
 
             if (!ruleObj.checkEmpty()) {
                 if (ruleObj.outbound.isNullOrBlank()) {
-                    Toast.makeText(
-                        SagerNet.application,
-                        "Warning: " + rule.displayName() + ": A non-existent outbound was specified.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    runOnMainDispatcher {
+                        Toast.makeText(
+                            SagerNet.application,
+                            "Warning: " + rule.displayName() + ": A non-existent outbound was specified.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 } else {
                     // block 改用新的写法
                     if (ruleObj.outbound == TAG_BLOCK) {
@@ -677,9 +706,16 @@ fun buildConfig(
             route.rule_set = route.rule_set.distinctBy { it.tag }
         }
 
+        val directDomainStrategy = if (forTest) "" else SingBoxOptionsUtil.domainStrategy("dns-direct")
         for (freedom in arrayOf(TAG_DIRECT, TAG_BYPASS)) outbounds.add(Outbound().apply {
             tag = freedom
             type = "direct"
+            if (directDomainStrategy.isNotEmpty()) {
+                _hack_config_map["domain_resolver"] = mapOf(
+                    "server" to "dns-direct",
+                    "strategy" to directDomainStrategy,
+                )
+            }
         })
 
         // Bypass Lookup for the first profile
@@ -687,19 +723,24 @@ fun buildConfig(
             var serverAddr = it.serverAddress
 
             if (it is ConfigBean) {
-                var config = mutableMapOf<String, Any>()
-                config = gson.fromJson(it.config, config.javaClass)
-                config["server"]?.apply {
-                    serverAddr = toString()
+                val parsed = runCatching {
+                    @Suppress("UNCHECKED_CAST")
+                    gson.fromJson(it.config, Map::class.java) as? Map<String, Any?>
+                }.getOrNull()
+                parsed?.get("server")?.toString()?.let { server ->
+                    serverAddr = server
                 }
             }
 
-            if (!serverAddr.isIpAddress()) {
+            if (!serverAddr.isNullOrBlank() && !serverAddr.isIpAddress()) {
                 domainListDNSDirectForce.add("full:${serverAddr}")
             }
         }
 
         remoteDns.forEach {
+            if (it == "local" || it == "fakeip" || it.startsWith("dhcp://")) {
+                return@forEach
+            }
             var address = it
             if (address.contains("://")) {
                 address = address.substringAfter("://")
@@ -716,8 +757,39 @@ fun buildConfig(
             val rest = if (scheme.isNotEmpty()) address.substringAfter("://") else address
 
             fun setHost(defaultPort: Int) {
-                server = rest.substringBeforeLast(':', rest)
-                server_port = rest.substringAfterLast(':', defaultPort.toString()).toIntOrNull() ?: defaultPort
+                val cleaned = rest.substringBefore('/')
+                when {
+                    cleaned.startsWith("[") -> {
+                        val endBracket = cleaned.indexOf(']')
+                        if (endBracket > 0) {
+                            server = cleaned.substring(1, endBracket)
+                            val after = cleaned.substring(endBracket + 1)
+                            server_port = if (after.startsWith(":")) {
+                                after.substring(1).toIntOrNull() ?: defaultPort
+                            } else {
+                                defaultPort
+                            }
+                        } else {
+                            server = cleaned
+                            server_port = defaultPort
+                        }
+                    }
+
+                    cleaned.count { ch -> ch == ':' } > 1 -> {
+                        server = cleaned
+                        server_port = defaultPort
+                    }
+
+                    cleaned.contains(':') -> {
+                        server = cleaned.substringBeforeLast(':')
+                        server_port = cleaned.substringAfterLast(':').toIntOrNull() ?: defaultPort
+                    }
+
+                    else -> {
+                        server = cleaned
+                        server_port = defaultPort
+                    }
+                }
             }
 
             // Legacy keyword transports that carried no "scheme://" prefix.
@@ -886,14 +958,14 @@ fun buildConfig(
         if (!forTest) _hack_custom_config = DataStore.globalCustomConfig
     }.let {
         val configMap = it.asMap()
-        Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)
+        proxy.requireBean().customConfigJson?.let { cfg -> Util.mergeJSON(configMap, cfg) }
         ConfigBuildResult(
             gson.toJson(configMap),
             externalIndexMap,
             proxy.id,
             trafficMap,
             tagMap,
-            if (buildOutboundGroup) group.id else -1L
+            if (buildSelector) group.id else -1L
         )
     }
 

@@ -102,6 +102,7 @@ object ProfileManager {
         if (DataStore.selectedProxy == profileId) {
             DataStore.selectedProxy = 0L
         }
+        iterator { onRemoved(groupId, profileId) }
     }
 
     suspend fun deleteProfile(groupId: Long, profileId: Long) {

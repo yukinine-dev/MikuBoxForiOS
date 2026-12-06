@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.fmt.naive
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.LOCALHOST
 import io.nekohasekai.sagernet.ktx.*
+import moe.matsuri.nb4a.SingBoxOptions
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
@@ -87,4 +88,38 @@ fun NaiveBean.buildNaiveConfig(port: Int): String {
             put("insecure-concurrency", insecureConcurrency)
         }
     }.toStringPretty()
+}
+
+fun buildSingBoxOutboundNaiveBean(bean: NaiveBean): SingBoxOptions.Outbound_NaiveOptions {
+    return SingBoxOptions.Outbound_NaiveOptions().apply {
+        type = "naive"
+        server = bean.serverAddress
+        server_port = bean.serverPort
+        if (!bean.username.isNullOrBlank()) username = bean.username
+        if (!bean.password.isNullOrBlank()) password = bean.password
+        if ((bean.insecureConcurrency ?: 0) > 0) insecure_concurrency = bean.insecureConcurrency
+        if (bean.proto == "quic") quic = true
+        if (bean.sUoT == true) {
+            udp_over_tcp = SingBoxOptions.UDPOverTCPOptions().apply {
+                enabled = true
+            }
+        }
+        val headers = bean.extraHeaders.orEmpty()
+            .lines()
+            .mapNotNull { line ->
+                val trimmed = line.trim()
+                val idx = trimmed.indexOf(':')
+                if (idx <= 0) null
+                else trimmed.substring(0, idx).trim() to trimmed.substring(idx + 1).trim()
+            }
+            .toMap(LinkedHashMap<String, Any>())
+        if (headers.isNotEmpty()) {
+            extra_headers = headers
+        }
+        tls = SingBoxOptions.OutboundTLSOptions().apply {
+            enabled = true
+            if (!bean.sni.isNullOrBlank()) server_name = bean.sni
+            if (!bean.certificates.isNullOrBlank()) certificate = bean.certificates
+        }
+    }
 }

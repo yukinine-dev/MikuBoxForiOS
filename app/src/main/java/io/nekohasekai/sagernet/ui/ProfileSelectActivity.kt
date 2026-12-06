@@ -5,8 +5,10 @@ import android.os.Build
 import android.os.Bundle
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
+import top.nkbe.mikubox.ui.component.setMikuContent
+import top.nkbe.mikubox.ui.page.profiles.ProfileSelectorScreen
 
-class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
+class ProfileSelectActivity : ThemedActivity(),
     ConfigurationFragment.SelectCallback {
 
     companion object {
@@ -23,13 +25,16 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_SELECTED) as? ProxyEntity
         }
+        val selectedId = selected?.id ?: intent.getLongExtra(EXTRA_PROFILE_ID, 0L)
 
-        supportFragmentManager.beginTransaction()
-            .replace(
-                R.id.fragment_holder,
-                ConfigurationFragment(true, selected, R.string.select_profile)
+        setMikuContent {
+            ProfileSelectorScreen(
+                titleRes = R.string.select_profile,
+                initialSelectedProfileId = selectedId,
+                onSelectProfile = ::returnProfile,
+                onClose = ::finish,
             )
-            .commitAllowingStateLoss()
+        }
     }
 
     override fun returnProfile(profileId: Long) {

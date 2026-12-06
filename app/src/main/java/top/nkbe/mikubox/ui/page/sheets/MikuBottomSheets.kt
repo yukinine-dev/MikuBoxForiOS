@@ -323,7 +323,6 @@ fun ProfileMenuSheetContent(
             Triple(R.id.action_new_ssh, null, R.drawable.ic_device_developer_mode),
             Triple(R.id.action_new_naive, null, R.drawable.ic_baseline_layers_24),
             Triple(R.id.action_new_mieru, null, R.drawable.ic_baseline_transform_24),
-            Triple(R.id.action_new_juicity, null, R.drawable.ic_baseline_compare_arrows_24),
             Triple(R.id.action_new_trojan_go, null, R.drawable.ic_baseline_security_24),
             Triple(R.id.action_new_config, null, R.drawable.ic_code_braces),
             Triple(R.id.action_new_chain, null, R.drawable.ic_baseline_link_24),
@@ -398,7 +397,6 @@ fun ProfileMenuSheetContent(
                             R.id.action_new_ssh -> stringResource(R.string.action_ssh)
                             R.id.action_new_naive -> stringResource(R.string.action_naive)
                             R.id.action_new_mieru -> stringResource(R.string.action_mieru)
-                            R.id.action_new_juicity -> stringResource(R.string.action_juicity)
                             R.id.action_new_trojan_go -> stringResource(R.string.action_trojan_go)
                             R.id.action_new_config -> stringResource(R.string.custom_config)
                             R.id.action_new_chain -> stringResource(R.string.proxy_chain)

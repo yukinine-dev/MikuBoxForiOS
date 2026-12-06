@@ -7,6 +7,7 @@ import android.util.Log
 import com.jakewharton.processphoenix.ProcessPhoenix
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.database.preference.KeyValuePair
 import io.nekohasekai.sagernet.database.preference.PublicDatabase
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
@@ -60,9 +61,35 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         return format
     }
 
+    private val redactedKeyFragments = listOf(
+        "password",
+        "token",
+        "secret",
+        "custom",
+        "url",
+        "link",
+        "individual",
+        "banner",
+        "cert",
+        "ech",
+        "auth",
+    )
+
+    private fun formatPairForReport(pair: KeyValuePair): String {
+        val raw = pair.toString()
+        if (pair.valueType != KeyValuePair.TYPE_STRING && pair.valueType != KeyValuePair.TYPE_STRING_SET) {
+            return raw
+        }
+        val lowerKey = pair.key.lowercase(Locale.ROOT)
+        val shouldRedact = redactedKeyFragments.any { lowerKey.contains(it) } ||
+            raw.contains("://") && raw.contains("@") ||
+            raw.length > 256
+        return if (shouldRedact) "<redacted (${raw.length} chars)>" else raw
+    }
+
     fun buildReportHeader(): String {
         var report = ""
-        report += "NekoBox for Android ${SagerNet.appVersionNameForDisplay} (${BuildConfig.VERSION_CODE})\n"
+        report += "MikuBox for Android ${SagerNet.appVersionNameForDisplay} (${BuildConfig.VERSION_CODE})\n"
         report += "Date: ${getCurrentMilliSecondUTCTimeStamp()}\n\n"
         report += "OS_VERSION: ${getSystemPropertyWithAndroidAPI("os.version")}\n"
         report += "SDK_INT: ${Build.VERSION.SDK_INT}\n"
@@ -101,7 +128,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             report += "Settings: \n"
             for (pair in PublicDatabase.kvPairDao.all()) {
                 report += "\n"
-                report += pair.key + ": " + pair.toString()
+                report += pair.key + ": " + formatPairForReport(pair)
             }
         } catch (e: Exception) {
             report += "Export settings failed: " + formatThrowable(e)

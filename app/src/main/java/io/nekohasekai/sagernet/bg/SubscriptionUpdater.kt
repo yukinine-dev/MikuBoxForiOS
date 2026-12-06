@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.bg
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -21,20 +22,21 @@ object SubscriptionUpdater {
     private const val WORK_NAME = "SubscriptionUpdater"
 
     suspend fun reconfigureUpdater() {
-        RemoteWorkManager.getInstance(app).cancelUniqueWork(WORK_NAME)
-
         val subscriptions = SagerDatabase.groupDao.subscriptions()
             .filter { it.subscription!!.autoUpdate }
-        if (subscriptions.isEmpty()) return
+        if (subscriptions.isEmpty()) {
+            RemoteWorkManager.getInstance(app).cancelUniqueWork(WORK_NAME)
+            return
+        }
 
         // PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS
         var minDelay =
             subscriptions.minByOrNull { it.subscription!!.autoUpdateDelay }!!.subscription!!.autoUpdateDelay.toLong()
+        if (minDelay < 15) minDelay = 15
         val now = System.currentTimeMillis() / 1000L
         var minInitDelay =
-            subscriptions.minOf { now - it.subscription!!.lastUpdated - (minDelay * 60) }
-        if (minDelay < 15) minDelay = 15
-        if (minInitDelay > 60) minInitDelay = 60
+            subscriptions.minOf { (it.subscription!!.lastUpdated.toLong() + minDelay * 60L) - now }
+        if (minInitDelay < 0) minInitDelay = 0
 
         // main process
         RemoteWorkManager.getInstance(app).enqueueUniquePeriodicWork(
@@ -61,6 +63,7 @@ object SubscriptionUpdater {
             .setSmallIcon(R.drawable.ic_service_active)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
 
+        @SuppressLint("MissingPermission")
         override suspend fun doWork(): Result {
             var subscriptions =
                 SagerDatabase.groupDao.subscriptions().filter { it.subscription!!.autoUpdate }
@@ -83,12 +86,12 @@ object SubscriptionUpdater {
                         R.string.subscription_update_message, profile.displayName()
                     )
                 )
-                nm.notify(2, notification.build())
+                runCatching { nm.notify(2, notification.build()) }
 
                 GroupUpdater.executeUpdate(profile, false)
             }
 
-            nm.cancel(2)
+            runCatching { nm.cancel(2) }
 
             return Result.success()
         }

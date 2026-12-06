@@ -24,7 +24,7 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
                 .substringBefore("#")
                 .decodeBase64UrlSafe()).toHttpUrlOrNull()
                 ?: error("invalid jms link $url")
-                    ).newBuilder().fragment(url.substringAfter("#")).build()
+                    ).newBuilder().fragment(url.substringAfter("#", "").takeIf { it.isNotEmpty() }).build()
         }
 
         // ss-android style
@@ -47,7 +47,7 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
             serverAddress = link.host
             serverPort = link.port
             method = methodAndPswd.substringBefore(":")
-            password = methodAndPswd.substringAfter(":")
+            password = methodAndPswd.substringAfter(":", "")
             plugin = link.queryParameter("plugin") ?: ""
             name = link.fragment
             fixPluginName()
@@ -67,7 +67,7 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
             method = link.username
             password = link.password
             plugin = ""
-            val remarks = url.substringAfter("#").unUrlSafe()
+            val remarks = url.substringAfter("#", "").unUrlSafe()
             if (remarks.isNotBlank()) name = remarks
         }
     }
@@ -88,7 +88,7 @@ fun ShadowsocksBean.toUri(): String {
         builder.encodedFragment(name.urlSafe())
     }
 
-    return builder.toLink("ss").replace("$serverPort/", "$serverPort")
+    return builder.toLink("ss").replaceFirst(Regex(":$serverPort/(?=[?#]|$)"), ":$serverPort")
 
 }
 

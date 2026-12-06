@@ -17,6 +17,7 @@ rm -rf $BUILD/android \
 if [ -z "$GOPATH" ]; then
   GOPATH=$(go env GOPATH)
 fi
+export PATH="$GOPATH/bin:$PATH"
 
 # libbox is bound alongside libcore: NativeInterface/LocalResolverImpl implement
 # libbox.PlatformInterface and libbox.LocalDNSTransport, and libcore exports
@@ -29,9 +30,9 @@ fi
 # NOTE: sagernet/gomobile v0.1.13 (installed by init.sh) has no `-cache` flag;
 # passing it aborts with "flag provided but not defined: -cache". gomobile
 # falls back to the default GOCACHE, so caching still works.
-"$GOPATH"/bin/gomobile bind -v -androidapi 21 -trimpath \
-  -ldflags="-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=${SING_BOX_VERSION}" \
-  -tags='with_gvisor,with_quic,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0' \
+"$GOPATH"/bin/gomobile bind -v -androidapi 24 -trimpath \
+  -ldflags="-s -w -checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=${SING_BOX_VERSION} -X internal/godebug.defaultGODEBUG=multipathtcp=0" \
+  -tags='with_gvisor,with_quic,with_wireguard,with_utls,with_naive_outbound,with_acme,with_clash_api,badlinkname,tfogo_checklinkname0' \
   -o libcore.aar \
   . github.com/sagernet/sing-box/experimental/libbox || exit 1
 rm -f libcore-sources.jar

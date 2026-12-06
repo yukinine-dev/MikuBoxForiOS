@@ -407,7 +407,6 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="@string/add_profile_methods_scan_qr_code"
-            android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
             android:screenOrientation="portrait" />
 
@@ -416,7 +415,6 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:label="@string/select_profile"
-            android:launchMode="singleTask"
             android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity"
             android:screenOrientation="portrait" />
 

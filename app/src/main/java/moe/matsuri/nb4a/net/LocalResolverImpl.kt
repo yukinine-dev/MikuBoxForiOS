@@ -32,16 +32,25 @@ object LocalResolverImpl : LocalDNSTransport {
 
         val callback = object : DnsResolver.Callback<ByteArray> {
             override fun onAnswer(answer: ByteArray, rcode: Int) {
-                ctx.rawSuccess(answer)
+                try {
+                    ctx.rawSuccess(answer)
+                } catch (e: Exception) {
+                    Logs.w(e)
+                    runCatching { ctx.errnoCode(114514) }
+                }
             }
 
             override fun onError(error: DnsResolver.DnsException) {
-                val cause = error.cause
-                if (cause is ErrnoException) {
-                    ctx.errnoCode(cause.errno)
-                } else {
-                    Logs.w(error)
-                    ctx.errnoCode(114514)
+                try {
+                    val cause = error.cause
+                    if (cause is ErrnoException) {
+                        ctx.errnoCode(cause.errno)
+                    } else {
+                        Logs.w(error)
+                        ctx.errnoCode(114514)
+                    }
+                } catch (e: Exception) {
+                    Logs.w(e)
                 }
             }
         }

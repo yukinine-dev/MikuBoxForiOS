@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.bg
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -229,9 +230,12 @@ class ServiceNotification(
             }
         }
 
+    @SuppressLint("MissingPermission")
     private suspend fun update() = useBuilder {
         if (destroyed) return@useBuilder
-        NotificationManagerCompat.from(service as Service).notify(notificationId, it.build())
+        runCatching {
+            NotificationManagerCompat.from(service as Service).notify(notificationId, it.build())
+        }
     }
 
     fun destroy() {

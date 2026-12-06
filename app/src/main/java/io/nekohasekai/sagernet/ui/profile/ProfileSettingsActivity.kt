@@ -108,13 +108,18 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             listener = this
         )
 
-        if (savedInstanceState == null) {
-            val editingId = intent.getLongExtra(EXTRA_PROFILE_ID, 0L)
-            isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
-            DataStore.editingId = editingId
+        isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
+        val targetEditingId = intent.getLongExtra(EXTRA_PROFILE_ID, 0L)
+        val needInitStore = savedInstanceState == null ||
+            (targetEditingId != 0L && DataStore.editingId != targetEditingId)
+
+        if (needInitStore) {
+            DataStore.editingId = targetEditingId
             runOnDefaultDispatcher {
-                if (editingId == 0L) {
+                if (targetEditingId == 0L) {
                     DataStore.editingGroup = DataStore.selectedGroupForImport()
+                    DataStore.serverCustomOutbound = ""
+                    DataStore.serverCustom = ""
                     createEntity().applyDefaultValues().init()
                 } else {
                     if (proxyEntity == null) {
@@ -124,7 +129,10 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                         return@runOnDefaultDispatcher
                     }
                     DataStore.editingGroup = proxyEntity!!.groupId
-                    (proxyEntity!!.requireBean() as T).init()
+                    val bean = proxyEntity!!.requireBean() as T
+                    DataStore.serverCustomOutbound = bean.customOutboundJson ?: ""
+                    DataStore.serverCustom = bean.customConfigJson ?: ""
+                    bean.init()
                 }
 
                 onMainDispatcher {
@@ -147,7 +155,11 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         val editingId = DataStore.editingId
         if (editingId == 0L) {
             val editingGroup = DataStore.editingGroup
-            ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
+            ProfileManager.createProfile(editingGroup, createEntity().apply {
+                serialize()
+                customOutboundJson = DataStore.serverCustomOutbound
+                customConfigJson = DataStore.serverCustom
+            })
         } else {
             if (proxyEntity == null) {
                 finish()
@@ -156,7 +168,13 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             if (proxyEntity!!.id == DataStore.selectedProxy) {
                 SagerNet.stopService()
             }
-            ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })
+            ProfileManager.updateProfile(proxyEntity!!.apply {
+                (requireBean() as T).apply {
+                    serialize()
+                    customOutboundJson = DataStore.serverCustomOutbound
+                    customConfigJson = DataStore.serverCustom
+                }
+            })
         }
         finish()
     }
@@ -252,29 +270,17 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                 }
 
                 R.id.action_custom_outbound_json -> {
-                    activity?.proxyEntity?.apply {
-                        val bean = requireBean()
-                        DataStore.serverCustomOutbound = bean.customOutboundJson
-                        ProfileJsonEditorDialogFragment.newInstance(
-                            Key.SERVER_CUSTOM_OUTBOUND,
-                            R.string.custom_outbound_json
-                        ).apply {
-                            onSaved = { bean.customOutboundJson = it }
-                        }.show(parentFragmentManager, "profile_json_editor")
-                    }
+                    ProfileJsonEditorDialogFragment.newInstance(
+                        Key.SERVER_CUSTOM_OUTBOUND,
+                        R.string.custom_outbound_json
+                    ).show(parentFragmentManager, "profile_json_editor")
                 }
 
                 R.id.action_custom_config_json -> {
-                    activity?.proxyEntity?.apply {
-                        val bean = requireBean()
-                        DataStore.serverCustom = bean.customConfigJson
-                        ProfileJsonEditorDialogFragment.newInstance(
-                            Key.SERVER_CUSTOM,
-                            R.string.custom_config_json
-                        ).apply {
-                            onSaved = { bean.customConfigJson = it }
-                        }.show(parentFragmentManager, "profile_json_editor")
-                    }
+                    ProfileJsonEditorDialogFragment.newInstance(
+                        Key.SERVER_CUSTOM,
+                        R.string.custom_config_json
+                    ).show(parentFragmentManager, "profile_json_editor")
                 }
 
                 R.id.action_create_shortcut -> {

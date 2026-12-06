@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
@@ -80,6 +81,8 @@ data class SettingsUiState(
     val domainStrategyForRemote: String =
         DataStore.configurationStore.getString("domain_strategy_for_remote") ?: "auto",
     val directDns: String = DataStore.directDns,
+    val domainStrategyForDirect: String =
+        DataStore.configurationStore.getString("domain_strategy_for_direct") ?: "auto",
     val domainStrategyForServer: String =
         DataStore.configurationStore.getString("domain_strategy_for_server") ?: "auto",
     val enableDnsRouting: Boolean = DataStore.enableDnsRouting,
@@ -94,6 +97,8 @@ data class SettingsUiState(
     val connectionTestURL: String = DataStore.connectionTestURL,
     val connectionTestConcurrent: Int = DataStore.connectionTestConcurrent,
     val enableClashAPI: Boolean = DataStore.enableClashAPI,
+    val yacdURL: String = DataStore.yacdURL,
+    val hidePreviewDialog: Boolean = DataStore.hidePreviewDialog,
     val networkChangeResetConnections: Boolean = DataStore.networkChangeResetConnections,
     val wakeResetConnections: Boolean = DataStore.wakeResetConnections,
     val globalAllowInsecure: Boolean = DataStore.globalAllowInsecure,
@@ -132,6 +137,8 @@ data class SettingsUiState(
     val disableBottomSheet: Boolean = DataStore.disableBottomSheet,
     val disableBottomSheetHome: Boolean = DataStore.disableBottomSheetHome,
     val disableParticlesSheet: Boolean = DataStore.disableParticlesSheet,
+    val disableParticlesPref: Boolean = DataStore.disableParticlesPref,
+    val categoryStyle: String = DataStore.categoryStyle,
     val customSheetBannerUri: String? =
         DataStore.configurationStore.getString("custom_sheet_banner_uri", null),
     val customProfileBannerUri: String? =
@@ -187,6 +194,8 @@ data class SettingsUiState(
             domainStrategyForRemote = DataStore.configurationStore
                 .getString("domain_strategy_for_remote") ?: "auto",
             directDns = DataStore.directDns,
+            domainStrategyForDirect = DataStore.configurationStore
+                .getString("domain_strategy_for_direct") ?: "auto",
             domainStrategyForServer = DataStore.configurationStore
                 .getString("domain_strategy_for_server") ?: "auto",
             enableDnsRouting = DataStore.enableDnsRouting,
@@ -197,6 +206,8 @@ data class SettingsUiState(
             connectionTestURL = DataStore.connectionTestURL,
             connectionTestConcurrent = DataStore.connectionTestConcurrent,
             enableClashAPI = DataStore.enableClashAPI,
+            yacdURL = DataStore.yacdURL,
+            hidePreviewDialog = DataStore.hidePreviewDialog,
             networkChangeResetConnections = DataStore.networkChangeResetConnections,
             wakeResetConnections = DataStore.wakeResetConnections,
             globalAllowInsecure = DataStore.globalAllowInsecure,
@@ -231,6 +242,8 @@ data class SettingsUiState(
             disableBottomSheet = DataStore.disableBottomSheet,
             disableBottomSheetHome = DataStore.disableBottomSheetHome,
             disableParticlesSheet = DataStore.disableParticlesSheet,
+            disableParticlesPref = DataStore.disableParticlesPref,
+            categoryStyle = DataStore.categoryStyle,
             customSheetBannerUri = DataStore.configurationStore.getString(
                 "custom_sheet_banner_uri",
                 null
@@ -286,6 +299,20 @@ class SettingsViewModel : ViewModel(), OnPreferenceDataStoreChangeListener {
         }
     }
 
+    private fun compareSemver(remote: String, local: String): Int {
+        val rParts = remote.trim().removePrefix("v").substringBefore("-").split(".")
+            .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        val lParts = local.trim().removePrefix("v").substringBefore("-").split(".")
+            .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
+        val maxLen = maxOf(rParts.size, lParts.size)
+        for (i in 0 until maxLen) {
+            val rv = rParts.getOrElse(i) { 0 }
+            val lv = lParts.getOrElse(i) { 0 }
+            if (rv != lv) return rv.compareTo(lv)
+        }
+        return 0
+    }
+
     fun checkForUpdate(
         context: Context,
         onUpToDate: (String) -> Unit,
@@ -298,7 +325,16 @@ class SettingsViewModel : ViewModel(), OnPreferenceDataStoreChangeListener {
         val jsonUrl = "https://www.nkbe.top/mikubox/update.json"
         thread(name = "MikuUpdateCheck") {
             try {
-                val jsonStr = URL(jsonUrl).readText()
+                val conn = (URL(jsonUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                }
+                val jsonStr = try {
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    conn.disconnect()
+                }
                 val jsonObject = JSONObject(jsonStr)
                 val remoteVersion = jsonObject.optString("latestVersion", "")
                 val remotePreVersion = jsonObject.optString("latestPreVersion", "")
@@ -307,10 +343,19 @@ class SettingsViewModel : ViewModel(), OnPreferenceDataStoreChangeListener {
                 val localVersion = BuildConfig.VERSION_NAME
                 val localPreVersion = runCatching { BuildConfig.PRE_VERSION_NAME }.getOrDefault("") ?: ""
 
-                val hasUpdate = if (remoteVersion.isNotEmpty() && remoteVersion != localVersion) {
-                    true
+                val versionCmp = if (remoteVersion.isNotEmpty()) {
+                    compareSemver(remoteVersion, localVersion)
                 } else {
-                    remotePreVersion.isNotEmpty() && remotePreVersion != localPreVersion
+                    0
+                }
+                val hasUpdate = when {
+                    versionCmp > 0 -> true
+                    versionCmp < 0 -> false
+                    remotePreVersion.isNotEmpty() && localPreVersion.isNotEmpty() ->
+                        compareSemver(remotePreVersion, localPreVersion) > 0 || remotePreVersion > localPreVersion
+                    remotePreVersion.isEmpty() && localPreVersion.isNotEmpty() && remoteVersion.isNotEmpty() ->
+                        true
+                    else -> false
                 }
 
                 val displayRemote =
@@ -347,12 +392,25 @@ class SettingsViewModel : ViewModel(), OnPreferenceDataStoreChangeListener {
         onError: (String) -> Unit,
     ) {
         try {
+            val preservedNames = buildSet {
+                add("neko.log")
+                listOf(
+                    "custom_sheet_banner_uri",
+                    "custom_profile_banner_uri",
+                    "custom_preference_banner_uri",
+                ).forEach { key ->
+                    DataStore.configurationStore.getString(key, null)
+                        ?.let { runCatching { Uri.parse(it).lastPathSegment }.getOrNull() }
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(::add)
+                }
+            }
             val cacheDir = SagerNet.application.cacheDir
-            clearDirFiles(cacheDir, skipFiles = setOf("neko.log"))
+            clearDirFiles(cacheDir, skipFiles = preservedNames)
             val parentDir = cacheDir.parentFile
             val relativeCache = File(parentDir, "cache")
             if (relativeCache.exists() && relativeCache.isDirectory) {
-                clearDirFiles(relativeCache)
+                clearDirFiles(relativeCache, skipFiles = preservedNames)
             }
             onSuccess()
         } catch (e: Exception) {
@@ -415,8 +473,9 @@ class SettingsViewModel : ViewModel(), OnPreferenceDataStoreChangeListener {
         fileNamePrefix: String,
         extension: String,
     ): Uri {
+        val bannerDir = File(context.filesDir, "banners").apply { mkdirs() }
         val fileName = "${fileNamePrefix}${System.currentTimeMillis()}$extension"
-        val destFile = File(context.cacheDir, fileName)
+        val destFile = File(bannerDir, fileName)
         context.contentResolver.openInputStream(sourceCacheUri)?.use { input ->
             destFile.outputStream().use { output ->
                 input.copyTo(output)

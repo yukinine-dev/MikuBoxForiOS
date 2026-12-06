@@ -18,8 +18,11 @@ import java.io.IOException
 object SendLog {
     // Create full log and send
     fun sendLog(context: Context, title: String) {
+        val safePrefix = title.trim()
+            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            .let { if (it.length >= 3) "$it-" else "mikubox-log-" }
         val logFile = File.createTempFile(
-            "$title ",
+            safePrefix,
             ".log",
             File(app.cacheDir, "log").also { it.mkdirs() })
 

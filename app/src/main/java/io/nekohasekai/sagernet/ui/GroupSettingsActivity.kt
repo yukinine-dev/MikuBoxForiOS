@@ -246,8 +246,9 @@ class GroupSettingsActivity(
             listener = this
         )
 
-        if (savedInstanceState == null) {
-            val editingId = intent.getLongExtra(EXTRA_GROUP_ID, 0L)
+        val targetEditingId = intent.getLongExtra(EXTRA_GROUP_ID, 0L)
+        if (savedInstanceState == null || (targetEditingId != 0L && DataStore.editingId != targetEditingId)) {
+            val editingId = targetEditingId
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
                 if (editingId == 0L) {
@@ -272,6 +273,8 @@ class GroupSettingsActivity(
                     DataStore.profileCacheStore.registerChangeListener(this@GroupSettingsActivity)
                 }
             }
+        } else {
+            DataStore.profileCacheStore.registerChangeListener(this@GroupSettingsActivity)
         }
     }
 

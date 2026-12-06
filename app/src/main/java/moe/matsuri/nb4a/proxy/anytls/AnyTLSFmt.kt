@@ -1,5 +1,6 @@
 package moe.matsuri.nb4a.proxy.anytls
 
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.blankAsNull
 import io.nekohasekai.sagernet.ktx.linkBuilder
 import io.nekohasekai.sagernet.ktx.toLink
@@ -18,7 +19,7 @@ fun buildSingBoxOutboundAnyTLSBean(bean: AnyTLSBean): SingBoxOptions.Outbound_An
         tls = SingBoxOptions.OutboundTLSOptions().apply {
             enabled = true
             server_name = bean.sni.blankAsNull()
-            if (bean.allowInsecure) insecure = true
+            if (bean.allowInsecure || DataStore.globalAllowInsecure) insecure = true
             alpn = bean.alpn.blankAsNull()?.listByLineOrComma()
             bean.certificates.blankAsNull()?.let {
                 certificate = it
@@ -33,7 +34,7 @@ fun buildSingBoxOutboundAnyTLSBean(bean: AnyTLSBean): SingBoxOptions.Outbound_An
                 // In new version, some complex options will be deprecated, so we just do this.
                 ech = SingBoxOptions.OutboundECHOptions().apply {
                     enabled = true
-                    config = listOf(it)
+                    config = it.lines()
                 }
             }
         }
@@ -54,6 +55,9 @@ fun AnyTLSBean.toUri(): String {
     if (!sni.isNullOrBlank()) {
         builder.addQueryParameter("sni", sni)
     }
+    if (!alpn.isNullOrBlank()) {
+        builder.addQueryParameter("alpn", alpn.replace("\n", ","))
+    }
     if (!utlsFingerprint.isNullOrBlank()) {
         builder.addQueryParameter("fp", utlsFingerprint)
     }
@@ -71,6 +75,7 @@ fun parseAnytls(url: String): AnyTLSBean {
         name = link.fragment
         password = link.username
         sni = link.queryParameter("sni") ?: ""
+        alpn = link.queryParameter("alpn") ?: ""
         link.queryParameter("insecure")?.also {
             allowInsecure = it == "1" || it == "true"
         }

@@ -171,7 +171,10 @@ class SagerNet : Application(),
             tmpZip.delete()
             val extracted = filesDir.listFiles { file -> file.isDirectory && file.name.startsWith("Yacd-") }
             if (extracted != null && extracted.size == 1) {
-                extracted[0].renameTo(dstDir)
+                if (!extracted[0].renameTo(dstDir)) {
+                    extracted[0].copyRecursively(dstDir, overwrite = true)
+                    extracted[0].deleteRecursively()
+                }
             }
             versionFile.writeText(assetVersion)
         } catch (e: Exception) {
@@ -289,7 +292,7 @@ class SagerNet : Application(),
 
         var appVersionNameForDisplay = {
             var n = BuildConfig.VERSION_NAME
-            if (isPreview) {
+            if (isPreview && BuildConfig.PRE_VERSION_NAME.isNotBlank()) {
                 n += "-" + BuildConfig.PRE_VERSION_NAME
             }
             if (BuildConfig.DEBUG) {
