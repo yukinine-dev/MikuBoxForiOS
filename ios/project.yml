@@ -23,8 +23,6 @@ targets:
     sources:
       - path: MikuBox
       - path: Shared
-    resources:
-      - path: MikuBox/Resources
     dependencies:
       - target: PacketTunnel
         embed: true
