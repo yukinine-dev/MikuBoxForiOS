@@ -1,0 +1,6 @@
+MikuBox.xcodeproj/
+Frameworks/
+build/
+Payload/
+*.ipa
+xcuserdata/
