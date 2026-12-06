@@ -18,6 +18,7 @@ enum LinkParser {
             case "hysteria2", "hy2": return try parseHysteria2(link, groupID: groupID)
             case "tuic": return try parseTuic(link, groupID: groupID)
             case "anytls": return try parseAnyTLS(link, groupID: groupID)
+            case _ where scheme.hasPrefix("naive+"): return try parseNaive(link, groupID: groupID)
             case "wireguard", "wg": return try parseWireGuardURI(link, groupID: groupID)
             default: return nil
             }
@@ -197,10 +198,12 @@ enum LinkParser {
         let arr1 = dec.components(separatedBy: "@")
         guard arr1.count == 2 else { throw ParseError("invalid kitsunebi format") }
         let arr21 = arr1[0].components(separatedBy: ":")
-        let arr22 = arr1[1].components(separatedBy: ":")
-        guard arr21.count == 2, arr22.count == 2, let port = Int(arr22[1]) else { throw ParseError("invalid kitsunebi format") }
+        guard arr21.count == 2, arr1[1].contains(":"),
+              let port = Int(arr1[1].components(separatedBy: ":").last ?? "") else { throw ParseError("invalid kitsunebi format") }
+        let host = arr1[1].components(separatedBy: ":").dropLast().joined(separator: ":")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         var b = V2Bean(kind: .vmess)
-        b.server = arr22[0]; b.port = port; b.uuid = arr21[1]; b.encryption = arr21[0]
+        b.server = host; b.port = port; b.uuid = arr21[1]; b.encryption = arr21[0]
         if hasQuery, let url = ParsedURL("https://localhost/path?" + (link.components(separatedBy: "?").dropFirst().joined(separator: "?"))) {
             if let v = url.q("remarks") { b.name = v }
             if let v = url.q("alterId") { b.alterId = Int(v) ?? 0 }
@@ -279,7 +282,7 @@ enum LinkParser {
         let rest = link.components(separatedBy: "://").dropFirst().joined(separator: "://")
         guard let url = ParsedURL("http://" + rest) else { throw ParseError("bad socks") }
         var user = url.username, pass = url.password
-        if pass.isEmpty, !user.isEmpty, let dec = user.decodeBase64UrlSafe() {
+        if pass.isEmpty, !user.isEmpty, let dec = user.decodeBase64UrlSafe(), dec.contains(":") {
             user = dec.components(separatedBy: ":").first ?? ""
             pass = dec.components(separatedBy: ":").dropFirst().joined(separator: ":")
         }
@@ -327,10 +330,38 @@ enum LinkParser {
         let ports = url.q("mport") ?? String(url.port ?? 443)
         let o = hysteriaOutbound(
             version: 2, server: url.host, ports: ports, auth: auth, obfs: url.q("obfs-password") ?? "",
-            up: 0, down: 0, sni: url.q("sni") ?? "", alpn: "",
+            up: 0, down: 0, sni: url.q("sni") ?? "", alpn: url.q("alpn") ?? "",
             insecure: ["1", "true"].contains(url.q("insecure") ?? ""))
         return ProxyNode(groupID: groupID, name: url.fragment, type: "hysteria2", server: url.host,
                          port: Int(ports) ?? url.port ?? 443, outbound: o)
+    }
+
+    // MARK: Naive (native sing-box outbound, as in upstream NaiveFmt.kt)
+
+    static func parseNaive(_ link: String, groupID: UUID) throws -> ProxyNode {
+        let proto = String(link.components(separatedBy: "+").dropFirst().joined(separator: "+").components(separatedBy: ":").first ?? "https")
+        guard let url = ParsedURL("https://" + (link.components(separatedBy: "://").dropFirst().joined(separator: "://"))) else {
+            throw ParseError("Invalid naive link")
+        }
+        var o: [String: Any] = ["type": "naive", "server": url.host, "server_port": url.port ?? 443]
+        if !url.username.isEmpty { o["username"] = url.username }
+        if !url.password.isEmpty { o["password"] = url.password }
+        if proto == "quic" { o["quic"] = true }
+        if let n = Int(url.q("insecure-concurrency") ?? ""), n > 0 { o["insecure_concurrency"] = n }
+        if let h = url.q("extra-headers") {
+            var headers: [String: String] = [:]
+            for line in h.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+                if let i = line.firstIndex(of: ":"), i != line.startIndex {
+                    headers[line[..<i].trimmingCharacters(in: .whitespaces)] = line[line.index(after: i)...].trimmingCharacters(in: .whitespaces)
+                }
+            }
+            if !headers.isEmpty { o["extra_headers"] = headers }
+        }
+        var tls: [String: Any] = ["enabled": true]
+        if let s = url.q("sni"), !s.isEmpty { tls["server_name"] = s }
+        if let c = url.q("cert"), !c.isEmpty { tls["certificate"] = c }
+        o["tls"] = tls
+        return ProxyNode(groupID: groupID, name: url.fragment, type: "naive", server: url.host, port: url.port ?? 443, outbound: o)
     }
 
     // MARK: TUIC / AnyTLS / WireGuard

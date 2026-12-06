@@ -42,7 +42,7 @@ enum SubscriptionParser {
 
         if o["server"] != nil, o["up"] != nil || o["up_mbps"] != nil, let s = o["server"] as? String {
             // Hysteria 1 client config
-            let host = s.components(separatedBy: ":").dropLast().joined(separator: ":")
+            let host = s.components(separatedBy: ":").dropLast().joined(separator: ":").trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
             let ports = s.components(separatedBy: ":").last ?? "443"
             let auth = (o["auth"] as? String) ?? (o["auth_str"] as? String) ?? ""
             let out = hysteriaOutbound(

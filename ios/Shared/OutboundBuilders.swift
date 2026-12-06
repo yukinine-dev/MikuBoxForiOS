@@ -139,7 +139,13 @@ struct V2Bean {
 // MARK: - Hysteria / TUIC / etc. builders
 
 func hopPorts(_ s: String) -> [String] {
-    s.listByLineOrComma().map { $0.replacingOccurrences(of: "-", with: ":") }
+    s.listByLineOrComma().compactMap { raw -> String? in
+        let r = raw.replacingOccurrences(of: "-", with: ":")
+        let parts = r.components(separatedBy: ":")
+        if parts.count == 2, Int(parts[0]) != nil, Int(parts[1]) != nil { return r }
+        if parts.count == 1, Int(parts[0]) != nil { return "\(parts[0]):\(parts[0])" }
+        return nil
+    }
 }
 
 func buildTLS(sni: String = "", alpn: String = "", ca: String = "", insecure: Bool = false,
@@ -177,7 +183,7 @@ func hysteriaOutbound(version: Int, server: String, ports: String, auth: String,
         if down > 0 { o["down_mbps"] = down }
         if !obfs.isEmpty { o["obfs"] = ["type": "salamander", "password": obfs] }
         o["password"] = auth
-        o["tls"] = buildTLS(sni: sni, alpn: alpn, insecure: insecure)
+        o["tls"] = buildTLS(sni: sni, alpn: alpn.isEmpty ? "h3" : alpn, insecure: insecure)
     }
     return o
 }

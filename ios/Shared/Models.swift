@@ -47,6 +47,7 @@ struct ProxyNode: Codable, Identifiable, Hashable {
         case "anytls": return "AnyTLS"
         case "shadowtls": return "ShadowTLS"
         case "socks": return "SOCKS"
+        case "naive": return "Naive"
         case "http": return "HTTP"
         case "ssh": return "SSH"
         default: return type.uppercased()

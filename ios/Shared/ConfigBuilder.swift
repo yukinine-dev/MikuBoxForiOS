@@ -153,9 +153,16 @@ enum ConfigBuilder {
             let rest = scheme.isEmpty ? address : address.components(separatedBy: "://").dropFirst().joined(separator: "://")
             var o: [String: Any] = ["tag": tag]
             func hostPort(_ def: Int) {
-                if let c = rest.lastIndex(of: ":"), let p = Int(rest[rest.index(after: c)...]), !rest.hasSuffix("]") {
-                    o["server"] = String(rest[..<c]); o["server_port"] = p
-                } else { o["server"] = rest; o["server_port"] = def }
+                let cleaned = rest.components(separatedBy: "/").first ?? rest
+                if cleaned.hasPrefix("["), let e = cleaned.firstIndex(of: "]") {
+                    o["server"] = String(cleaned[cleaned.index(after: cleaned.startIndex)..<e])
+                    let after = cleaned[cleaned.index(after: e)...]
+                    o["server_port"] = after.hasPrefix(":") ? (Int(after.dropFirst()) ?? def) : def
+                } else if cleaned.filter({ $0 == ":" }).count > 1 {
+                    o["server"] = cleaned; o["server_port"] = def
+                } else if let c = cleaned.lastIndex(of: ":") {
+                    o["server"] = String(cleaned[..<c]); o["server_port"] = Int(cleaned[cleaned.index(after: c)...]) ?? def
+                } else { o["server"] = cleaned; o["server_port"] = def }
             }
             if address == "local" { o["type"] = "local"; return o }
             switch scheme {
