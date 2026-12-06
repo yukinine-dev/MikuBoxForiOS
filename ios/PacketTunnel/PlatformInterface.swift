@@ -119,15 +119,15 @@ final class ExtensionPlatformInterface: NSObject, LibboxPlatformInterfaceProtoco
     }
     func readWIFIState() -> LibboxWIFIState? { nil }
     func localDNSTransport() -> (any LibboxLocalDNSTransportProtocol)? { nil }
-    func sendNotification(_ notification: LibboxNotification?) throws {}
+    func send(_ notification: LibboxNotification?) throws {}
     func checkPlatformShell() throws { throw unsupported() }
     func usePlatformShell() -> Bool { false }
     func usePlatformBridge() -> Bool { false }
     func createBridge(_ options: LibboxBridgeOptions?) throws -> any LibboxBridgeSessionProtocol { throw unsupported() }
     func closeNeighborMonitor(_ listener: (any LibboxNeighborUpdateListenerProtocol)?) throws {}
     func startNeighborMonitor(_ listener: (any LibboxNeighborUpdateListenerProtocol)?) throws {}
-    func lookupSFTPServer() throws -> String { throw unsupported() }
-    func readSystemSSHHostKey() throws -> String { throw unsupported() }
+    func lookupSFTPServer(_ error: NSErrorPointer) -> String { "" }
+    func readSystemSSHHostKey(_ error: NSErrorPointer) -> String { "" }
     func lookupUser(_ username: String?) throws -> LibboxPlatformUser { throw unsupported() }
     func openShellSession(_ user: LibboxPlatformUser?, command: String?, environ: (any LibboxStringIteratorProtocol)?,
                           term: String?, rows: Int32, cols: Int32) throws -> any LibboxShellSessionProtocol { throw unsupported() }
