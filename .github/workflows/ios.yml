@@ -23,9 +23,9 @@ jobs:
         run: |
           find ios/Frameworks/Libbox.xcframework -name Libbox.h | head -1 | xargs -I{} cp {} ios/Libbox.h
           echo "=====LIBBOXAPI====="
-          awk '/^@protocol (LibboxPlatformInterface|LibboxCommandServerHandler|LibboxTunOptions|LibboxInterfaceUpdateListener|LibboxSetupOptions|LibboxOverrideOptions|LibboxWIFIState|LibboxNetworkInterface|LibboxRoutePrefix|LibboxLocalDNSTransport|LibboxNotification|LibboxSystemProxyStatus)/,/^@end/' ios/Libbox.h
-          awk '/^@interface (LibboxCommandServer|LibboxSetupOptions|LibboxOverrideOptions|LibboxWIFIState|LibboxSystemProxyStatus|LibboxNotification) /,/^@end/' ios/Libbox.h
-          grep -E "FOUNDATION_EXPORT.*(Libbox(Setup|NewCommandServer|Redirect|GetTunnelFileDescriptor|NewStandalone)|LibboxVersion)" ios/Libbox.h
+          awk '/^@protocol (LibboxPlatformInterface|LibboxCommandServerHandler|LibboxTunOptions|LibboxInterfaceUpdateListener|LibboxSetupOptions|LibboxOverrideOptions|LibboxWIFIState|LibboxNetworkInterface|LibboxRoutePrefix|LibboxLocalDNSTransport|LibboxNotification|LibboxSystemProxyStatus)/,/^@end/' ios/Libbox.h || true
+          awk '/^@interface (LibboxCommandServer|LibboxSetupOptions|LibboxOverrideOptions|LibboxWIFIState|LibboxSystemProxyStatus|LibboxNotification) /,/^@end/' ios/Libbox.h || true
+          grep -nE "Libbox(Setup|NewCommandServer|Redirect|GetTunnelFileDescriptor|NewStandalone)" ios/Libbox.h || true
           echo "=====ENDAPI====="
       - name: Build (unsigned)
         working-directory: ios
