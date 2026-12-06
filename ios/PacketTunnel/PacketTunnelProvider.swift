@@ -28,7 +28,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         var err: NSError?
         LibboxSetup(setup, &err)
         if let err { throw err }
-        LibboxRedirectStderr(Self.logURL.path, &err)
 
         let platform = ExtensionPlatformInterface(self)
         self.platform = platform

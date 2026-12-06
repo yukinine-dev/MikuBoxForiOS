@@ -14,17 +14,20 @@ final class ExtensionPlatformInterface: NSObject, LibboxPlatformInterfaceProtoco
     func reset() { networkSettings = nil; nwMonitor?.cancel(); nwMonitor = nil }
 
     // MARK: TUN
-    func openTun(_ options: LibboxTunOptionsProtocol?, ret0_: UnsafeMutablePointer<Int32>?) throws {
+    func openTun(_ options: (any LibboxTunOptionsProtocol)?, ret0_: UnsafeMutablePointer<Int32>?) throws {
         try runBlocking { [self] in try await openTun0(options, ret0_) }
     }
 
-    private func openTun0(_ options: LibboxTunOptionsProtocol?, _ ret0_: UnsafeMutablePointer<Int32>?) async throws {
+    private func openTun0(_ options: (any LibboxTunOptionsProtocol)?, _ ret0_: UnsafeMutablePointer<Int32>?) async throws {
         guard let options, let ret0_ else { throw NSError(domain: "MikuBox", code: 3) }
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
         if options.getAutoRoute() {
             settings.mtu = NSNumber(value: options.getMTU())
-            let dns = try options.getDNSServerAddress()
-            let dnsSettings = NEDNSSettings(servers: [dns.value])
+            var dnsServers: [String] = []
+            let dnsIt = try options.getDNSServerAddress()
+            while dnsIt.hasNext() { let v: String? = dnsIt.next(); if let v, !v.isEmpty { dnsServers.append(v) } }
+            if dnsServers.isEmpty { dnsServers = ["172.19.0.2"] }
+            let dnsSettings = NEDNSSettings(servers: dnsServers)
             dnsSettings.matchDomains = [""]
             dnsSettings.matchDomainsNoSearch = true
             settings.dnsSettings = dnsSettings
@@ -78,11 +81,10 @@ final class ExtensionPlatformInterface: NSObject, LibboxPlatformInterfaceProtoco
     }
 
     // MARK: Interface monitoring
-    func usePlatformAutoDetectInterfaceControl() -> Bool { true }
-    func autoDetectInterfaceControl(_ fd: Int32) throws {}
-    func usePlatformDefaultInterfaceMonitor() -> Bool { true }
+    func usePlatformAutoDetectControl() -> Bool { true }
+    func autoDetectControl(_ fd: Int32) throws {}
 
-    func startDefaultInterfaceMonitor(_ listener: LibboxInterfaceUpdateListenerProtocol?) throws {
+    func startDefaultInterfaceMonitor(_ listener: (any LibboxInterfaceUpdateListenerProtocol)?) throws {
         guard let listener else { return }
         let monitor = NWPathMonitor()
         nwMonitor = monitor
@@ -96,20 +98,16 @@ final class ExtensionPlatformInterface: NSObject, LibboxPlatformInterfaceProtoco
         }
         monitor.start(queue: DispatchQueue.global())
     }
-    func closeDefaultInterfaceMonitor(_ listener: LibboxInterfaceUpdateListenerProtocol?) throws {
+    func closeDefaultInterfaceMonitor(_ listener: (any LibboxInterfaceUpdateListenerProtocol)?) throws {
         nwMonitor?.cancel(); nwMonitor = nil
     }
+    func getInterfaces() throws -> any LibboxNetworkInterfaceIteratorProtocol { throw unsupported() }
 
-    func useGetAllInterfaces() -> Bool { false }
-    func getInterfaces() throws -> LibboxNetworkInterfaceIteratorProtocol { throw NSError(domain: "MikuBox", code: 5) }
-
-    // MARK: Misc required by the protocol (not applicable on iOS)
+    // MARK: Not applicable on iOS
+    private func unsupported() -> NSError { NSError(domain: "MikuBox", code: 6, userInfo: [NSLocalizedDescriptionKey: "unsupported on iOS"]) }
     func useProcFS() -> Bool { false }
     func findConnectionOwner(_ ipProtocol: Int32, sourceAddress: String?, sourcePort: Int32,
-                             destinationAddress: String?, destinationPort: Int32,
-                             ret0_: UnsafeMutablePointer<Int32>?) throws { throw NSError(domain: "MikuBox", code: 6) }
-    func packageName(byUid uid: Int32, error: NSErrorPointer) -> String { "" }
-    func uid(byPackageName packageName: String?, ret0_: UnsafeMutablePointer<Int32>?) throws {}
+                             destinationAddress: String?, destinationPort: Int32) throws -> LibboxConnectionOwner { throw unsupported() }
     func underNetworkExtension() -> Bool { true }
     func includeAllNetworks() -> Bool { false }
     func clearDNSCache() {
@@ -120,20 +118,29 @@ final class ExtensionPlatformInterface: NSObject, LibboxPlatformInterfaceProtoco
         tunnel.reasserting = false
     }
     func readWIFIState() -> LibboxWIFIState? { nil }
-    func localDNSTransport() -> LibboxLocalDNSTransportProtocol? { nil }
-    func systemCertificates() -> LibboxStringIteratorProtocol? { nil }
-    func send(_ notification: LibboxNotification?) throws {}
+    func localDNSTransport() -> (any LibboxLocalDNSTransportProtocol)? { nil }
+    func sendNotification(_ notification: LibboxNotification?) throws {}
+    func checkPlatformShell() throws { throw unsupported() }
+    func usePlatformShell() -> Bool { false }
+    func usePlatformBridge() -> Bool { false }
+    func createBridge(_ options: LibboxBridgeOptions?) throws -> any LibboxBridgeSessionProtocol { throw unsupported() }
+    func closeNeighborMonitor(_ listener: (any LibboxNeighborUpdateListenerProtocol)?) throws {}
+    func startNeighborMonitor(_ listener: (any LibboxNeighborUpdateListenerProtocol)?) throws {}
+    func lookupSFTPServer() throws -> String { throw unsupported() }
+    func readSystemSSHHostKey() throws -> String { throw unsupported() }
+    func lookupUser(_ username: String?) throws -> LibboxPlatformUser { throw unsupported() }
+    func openShellSession(_ user: LibboxPlatformUser?, command: String?, environ: (any LibboxStringIteratorProtocol)?,
+                          term: String?, rows: Int32, cols: Int32) throws -> any LibboxShellSessionProtocol { throw unsupported() }
+    func registerMyInterface(_ name: String?) {}
+    func tailscaleHostname() -> String { "mikubox-ios" }
 
     // MARK: CommandServerHandler
     func serviceStop() throws { tunnel.cancelTunnelWithError(nil) }
-    func serviceReload() throws {
-        if let cfg = try? String(contentsOf: PacketTunnelProvider.configURL, encoding: .utf8) {
-            // handled through handleAppMessage("reload")
-            _ = cfg
-        }
-    }
+    func serviceReload() throws {}   // reload is driven by handleAppMessage("reload")
     func getSystemProxyStatus() throws -> LibboxSystemProxyStatus { LibboxSystemProxyStatus() }
-    func setSystemProxyEnabled(_ isEnabled: Bool) throws {}
+    func setSystemProxyEnabled(_ enabled: Bool) throws {}
+    func connectSSHAgent(_ ret0_: UnsafeMutablePointer<Int32>?) throws { throw unsupported() }
+    func triggerNativeCrash() throws {}
     func writeDebugMessage(_ message: String?) {
         guard let message else { return }
         if let h = try? FileHandle(forWritingTo: PacketTunnelProvider.logURL) {
