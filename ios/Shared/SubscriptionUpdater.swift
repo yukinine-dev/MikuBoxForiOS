@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct UpdateResult {
     var changed = 0
@@ -45,6 +46,13 @@ final class SubscriptionUpdater: ObservableObject {
             var req = URLRequest(url: url, timeoutInterval: 30)
             let ua = sub.customUserAgent.trimmingCharacters(in: .whitespaces)
             req.setValue(ua.isEmpty ? Self.defaultUserAgent : ua, forHTTPHeaderField: "User-Agent")
+            if sub.sendHWID {
+                let dev = UIDevice.current
+                req.setValue(dev.identifierForVendor?.uuidString.lowercased() ?? UUID().uuidString.lowercased(), forHTTPHeaderField: "x-hwid")
+                req.setValue("iOS", forHTTPHeaderField: "x-device-os")
+                req.setValue(dev.systemVersion, forHTTPHeaderField: "x-ver-os")
+                req.setValue(dev.model, forHTTPHeaderField: "x-device-model")
+            }
             let (data, resp) = try await URLSession.shared.data(for: req)
             guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 throw ParseError("HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0)")

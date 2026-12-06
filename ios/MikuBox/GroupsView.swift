@@ -209,6 +209,16 @@ struct GroupEditView: View {
     @State private var busy = false
     @State private var delayText = "1440"
 
+    static let uaPresets: [(String, String)] = [
+        ("Default (MikuBox)", ""),
+        ("Happ", "Happ/2.7.0"),
+        ("v2rayN", "v2rayN/7.0"),
+        ("sing-box", "sing-box 1.12.0"),
+        ("Clash.Meta", "clash.meta"),
+        ("Hiddify", "HiddifyNext/2.0.5"),
+        ("Streisand", "Streisand"),
+    ]
+
     var body: some View {
         NavigationStack {
             Form {
@@ -233,6 +243,12 @@ struct GroupEditView: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         TextField("UserAgent", text: $sub.customUserAgent)
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Menu("User-Agent presets") {
+                            ForEach(Self.uaPresets, id: \.0) { p in
+                                Button(p.0) { sub.customUserAgent = p.1 }
+                            }
+                        }
+                        Toggle("Send device info (HWID)", isOn: $sub.sendHWID)
                         Toggle("Deduplication", isOn: $sub.deduplication)
                         Toggle("Update when connected only", isOn: $sub.updateWhenConnectedOnly)
                     }

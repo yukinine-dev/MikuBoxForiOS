@@ -55,10 +55,13 @@ extension View { func mikuThemed() -> some View { modifier(MikuThemed()) } }
 
 // MARK: - Reusable pieces (MikuComponents.kt)
 
-/// Gradient "hero" header used at the top of every page (kicker / title / subtitle / action buttons).
+/// Hero header (port of MikuProfilesHero): gradient + banner backdrop + ♪ watermark + character cutout.
 struct MikuHero<Actions: View, Footer: View>: View {
     @Environment(\.miku) private var p
+    @AppStorage("banner_key") private var bannerKey = "home"
+    @AppStorage("character_key") private var characterKey = "miku_v6"
     let kicker: String, title: String, subtitle: String?
+    var showCharacter = false
     let actions: Actions
     let footer: Footer
 
@@ -73,25 +76,43 @@ struct MikuHero<Actions: View, Footer: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(kicker.uppercased()).font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(on.opacity(0.8))
+                    Text(kicker).font(.caption.weight(.semibold)).foregroundStyle(on.opacity(0.85))
                     Text(title).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(on)
-                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(on.opacity(0.85)) }
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(on.opacity(0.9)).lineLimit(1) }
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 HStack(spacing: 8) { actions }
             }
             footer
         }
         .padding(20)
+        .padding(.top, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
+        .background(backdrop.ignoresSafeArea(edges: .top))
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 32, bottomTrailingRadius: 32, style: .continuous))
+    }
+
+    private var backdrop: some View {
+        ZStack(alignment: .bottomTrailing) {
             LinearGradient(colors: [p.primary.mix(.white, 0.12), p.primary, p.primary.mix(.black, 0.30)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay(Circle().fill(.white.opacity(0.08)).frame(width: 180).offset(x: 120, y: -50))
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .padding(.horizontal, 16)
+            if UIImage(named: "banner_\(bannerKey)") != nil {
+                Image("banner_\(bannerKey)").resizable().scaledToFill()
+                    .opacity(0.26)
+                    .mask(LinearGradient(colors: [.black, .black.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+            }
+            Text("♪").font(.system(size: 150, weight: .bold)).foregroundStyle(.white.opacity(0.10))
+                .offset(x: -150, y: 10)
+            if showCharacter, UIImage(named: "char_\(characterKey)") != nil {
+                Image("char_\(characterKey)").resizable().scaledToFit()
+                    .frame(height: 190).offset(x: 14, y: 6).allowsHitTesting(false)
+            }
+        }
     }
+}
+extension MikuHero {
+    func character(_ on: Bool = true) -> MikuHero { var c = self; c.showCharacter = on; return c }
 }
 extension MikuHero where Footer == EmptyView {
     init(kicker: String, title: String, subtitle: String? = nil, @ViewBuilder actions: () -> Actions) {

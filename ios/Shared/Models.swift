@@ -106,6 +106,27 @@ struct SubscriptionConfig: Codable, Hashable {
     var providerUpdateIntervalHours: Int = 0
     /// `Profile-Web-Page-Url` / support url if provided
     var webPageURL: String = ""
+    /// Send x-hwid / x-device-* headers (Happ / Remnawave-style panels require them)
+    var sendHWID: Bool = false
+
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        link = try c.decodeIfPresent(String.self, forKey: .link) ?? ""
+        customUserAgent = try c.decodeIfPresent(String.self, forKey: .customUserAgent) ?? ""
+        deduplication = try c.decodeIfPresent(Bool.self, forKey: .deduplication) ?? false
+        updateWhenConnectedOnly = try c.decodeIfPresent(Bool.self, forKey: .updateWhenConnectedOnly) ?? false
+        autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? false
+        autoUpdateDelay = try c.decodeIfPresent(Int.self, forKey: .autoUpdateDelay) ?? 1440
+        lastUpdated = try c.decodeIfPresent(Int.self, forKey: .lastUpdated) ?? 0
+        subscriptionUserinfo = try c.decodeIfPresent(String.self, forKey: .subscriptionUserinfo) ?? ""
+        bytesUsed = try c.decodeIfPresent(Int64.self, forKey: .bytesUsed) ?? 0
+        bytesRemaining = try c.decodeIfPresent(Int64.self, forKey: .bytesRemaining) ?? 0
+        expiryDate = try c.decodeIfPresent(Int.self, forKey: .expiryDate) ?? 0
+        providerUpdateIntervalHours = try c.decodeIfPresent(Int.self, forKey: .providerUpdateIntervalHours) ?? 0
+        webPageURL = try c.decodeIfPresent(String.self, forKey: .webPageURL) ?? ""
+        sendHWID = try c.decodeIfPresent(Bool.self, forKey: .sendHWID) ?? false
+    }
 }
 
 struct ProxyGroup: Codable, Identifiable, Hashable {

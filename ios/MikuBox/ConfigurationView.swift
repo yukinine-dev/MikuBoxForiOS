@@ -69,7 +69,7 @@ struct ConfigurationView: View {
     }
 
     private var hero: some View {
-        MikuHero(kicker: "MikuBox", title: greeting, subtitle: store.selectedNode?.displayName ?? statusText) {
+        MikuHero(kicker: greeting, title: heroTitle, subtitle: store.selectedNode?.displayName ?? statusText) {
             GlassIconButton(systemImage: "plus") { showAdd = true }
             Menu {
                 Button { Task { await runTests() } } label: { Label("Connection test", systemImage: "speedometer") }
@@ -95,13 +95,24 @@ struct ConfigurationView: View {
                 Spacer()
             }.padding(.top, 6)
         }
+        .character()
     }
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
-        let g = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+        switch h {
+        case 5..<12: return NSLocalizedString("Good morning...", comment: "")
+        case 12..<17: return NSLocalizedString("Good afternoon...", comment: "")
+        case 17..<20: return NSLocalizedString("Good evening...", comment: "")
+        case 20..<23: return NSLocalizedString("Good night...", comment: "")
+        default: return NSLocalizedString("It's time to go to sleep...", comment: "")
+        }
+    }
+
+    private var heroTitle: String {
         let n = settings.userName.trimmingCharacters(in: .whitespaces)
-        return n.isEmpty ? NSLocalizedString(g, comment: "") : NSLocalizedString(g, comment: "") + ", " + n
+        return n.isEmpty ? NSLocalizedString("master", comment: "")
+                         : String(format: NSLocalizedString("Hi, %@", comment: ""), n)
     }
 
     private var connectButton: some View {

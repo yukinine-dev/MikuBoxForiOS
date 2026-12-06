@@ -2,6 +2,8 @@ import SwiftUI
 
 /// SettingsScreen.kt — same categories and defaults as the Android app.
 struct SettingsView: View {
+    @AppStorage("banner_key") private var bannerKey = "home"
+    @AppStorage("character_key") private var characterKey = "miku_v6"
     @EnvironmentObject var s: AppSettings
     @EnvironmentObject var vpn: VPNController
     @Environment(\.miku) private var p
@@ -70,6 +72,12 @@ struct SettingsView: View {
                     Toggle("Double column profile list", isOn: bind(\.doubleColumnProfiles))
                     Toggle("Haptic feedback", isOn: bind(\.hapticFeedback))
                     TextField("Your name (greeting)", text: bind(\.userName))
+                    Picker("Banner", selection: $bannerKey) {
+                        ForEach(["home","stage","theme","author","sheet","selected","image_about","image","splash","lakeside","profile"], id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0) }
+                    }
+                    Picker("Character", selection: $characterKey) {
+                        ForEach(["miku_v6","miku_v2","miku_v3","miku_v4","image_2"], id: \.self) { Text($0.replacingOccurrences(of: "_", with: " ").capitalized).tag($0) }
+                    }
                 }
                 Section("Misc") {
                     NavigationLink { LogsView() } label: { Label("Logs", systemImage: "doc.text") }
