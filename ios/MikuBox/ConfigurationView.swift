@@ -343,6 +343,11 @@ struct AddProfileSheet: View {
                     Button("Paste") { text = UIPasteboard.general.string ?? "" }
                     Button("Import") { importText(text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+                Section("Create manually") {
+                    ForEach(Self.templates, id: \.0) { t in
+                        Button { create(t) } label: { Label(t.0, systemImage: t.1) }
+                    }
+                }
                 Section {
                     Button { showScanner = true } label: { Label("Scan QR code", systemImage: "qrcode.viewfinder") }
                     Button { showFile = true } label: { Label("Import from file", systemImage: "doc") }
@@ -360,6 +365,21 @@ struct AddProfileSheet: View {
             .sheet(isPresented: $showScanner) { QRScannerView { code in showScanner = false; importText(code) } }
         }
         .presentationDetents([.large])
+    }
+
+    static let templates: [(String, String, String, [String: Any])] = [
+        ("SSH", "terminal", "ssh", ["type": "ssh", "server": "", "server_port": 22, "user": "root", "password": "", "private_key": ""]),
+        ("ShadowTLS", "lock.shield", "shadowtls", ["type": "shadowtls", "server": "", "server_port": 443, "version": 3, "password": "",
+                                                   "tls": ["enabled": true, "server_name": ""]]),
+        ("Proxy chain", "link", "chain", ["type": "chain", "chain": [String]()]),
+    ]
+
+    private func create(_ t: (String, String, String, [String: Any])) {
+        let g = (group.flatMap { $0.isSubscription ? nil : $0 }) ?? store.groups.first { !$0.isSubscription } ?? store.groups[0]
+        let n = ProxyNode(groupID: g.id, name: t.0, type: t.2, server: t.2 == "chain" ? "" : "", port: (t.3["server_port"] as? Int) ?? 0, outbound: t.3)
+        store.addNodes([n], to: g)
+        message = "\(t.0) created — open it from the list to edit"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { dismiss() }
     }
 
     private func importText(_ t: String, fileName: String = "") {

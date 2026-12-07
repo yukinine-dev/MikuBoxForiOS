@@ -12,7 +12,7 @@ enum ConfigBuilder {
 
     struct BuildError: LocalizedError { let msg: String; var errorDescription: String? { msg } }
 
-    static func build(node: ProxyNode, group: ProxyGroup?, groupNodes: [ProxyNode],
+    static func build(node: ProxyNode, group: ProxyGroup?, groupNodes: [ProxyNode], allNodes: [ProxyNode] = [],
                       rules: [RouteRule], settings: AppSettings, forTest: Bool = false) throws -> String {
         let ipv6Mode = forTest ? 1 : settings.ipv6Mode
 
@@ -35,6 +35,21 @@ enum ConfigBuilder {
 
         // MARK: proxy outbound(s)
         func add(_ n: ProxyNode, tag: String) {
+            if n.type == "chain" {
+                // entry → exit order; every hop dials through the previous one (sing-box `detour`)
+                let ids = (n.outbound["chain"] as? [String]) ?? []
+                let hops = ids.compactMap { id in allNodes.first { $0.id.uuidString == id && $0.type != "chain" } }
+                for (i, h) in hops.enumerated() {
+                    let t = i == hops.count - 1 ? tag : "\(tag)-hop\(i)"
+                    add(h, tag: t)
+                    if i > 0 {
+                        let prev = "\(tag)-hop\(i - 1)"
+                        if h.isEndpoint, let k = endpoints.lastIndex(where: { ($0["tag"] as? String) == t }) { endpoints[k]["detour"] = prev }
+                        else if let k = outbounds.lastIndex(where: { ($0["tag"] as? String) == t }) { outbounds[k]["detour"] = prev }
+                    }
+                }
+                return
+            }
             var o = n.outbound
             o["tag"] = tag
             if n.isEndpoint { endpoints.append(o) } else {

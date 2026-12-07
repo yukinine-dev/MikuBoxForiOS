@@ -54,6 +54,7 @@ struct ProxyNode: Codable, Identifiable, Hashable {
         case "naive": return "Naive"
         case "http": return "HTTP"
         case "ssh": return "SSH"
+        case "chain": return "Chain"
         default: return type.uppercased()
         }
     }

@@ -15,14 +15,21 @@ struct NodeEditView: View {
                 Section("Server Settings") {
                     TextField("Profile name", text: $node.name)
                     LabeledContent("Type", value: node.typeLabel)
-                    TextField("Server", text: $node.server).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Port", value: $node.port, format: .number.grouping(.never)).keyboardType(.numberPad)
+                    if node.type != "chain" {
+                        TextField("Server", text: $node.server).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Port", value: $node.port, format: .number.grouping(.never)).keyboardType(.numberPad)
+                    }
                 }
-                if !node.isEndpoint, parsed != nil {
+                if node.type == "chain" { chainSection }
+                if node.type != "chain", !node.isEndpoint, parsed != nil {
                     Section("Protocol Settings") {
                         if has("uuid") { field("UUID", ["uuid"]) }
                         if has("password") { field("Password", ["password"]) }
                         if has("username") { field("Username", ["username"]) }
+                        if has("user") { field("Username", ["user"]) }
+                        if has("version") { field("Version", ["version"], number: true) }
+                        if has("private_key") { field("Private key", ["private_key"]) }
+                        if has("host_key") { field("Host key", ["host_key"]) }
                         if has("method") { field("Method", ["method"]) }
                         if has("flow") { field("Flow", ["flow"]) }
                         if has("security") { field("Security", ["security"]) }
@@ -50,10 +57,10 @@ struct NodeEditView: View {
                         }
                     }
                 }
-                Section("Outbound JSON") {
+                if node.type != "chain" { Section("Outbound JSON") {
                     TextEditor(text: $json).frame(minHeight: 260).font(.system(.footnote, design: .monospaced))
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                }
+                } }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
             }
             .navigationTitle("Edit").navigationBarTitleDisplayMode(.inline)
@@ -63,6 +70,30 @@ struct NodeEditView: View {
             }
             .onAppear { json = jsonString(node.outbound) }
         }
+    }
+
+    // MARK: chain editor
+
+    private var chainIDs: [String] { (value(["chain"]) as? [String]) ?? [] }
+
+    @ViewBuilder private var chainSection: some View {
+        Section {
+            ForEach(chainIDs, id: \.self) { id in
+                if let n = store.nodes.first(where: { $0.id.uuidString == id }) {
+                    HStack { Text(n.displayName); Spacer(); Text(n.typeLabel).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+            .onMove { from, to in var a = chainIDs; a.move(fromOffsets: from, toOffset: to); setValue(["chain"], a) }
+            .onDelete { idx in var a = chainIDs; a.remove(atOffsets: idx); setValue(["chain"], a) }
+            Menu {
+                ForEach(store.nodes.filter { $0.type != "chain" && !chainIDs.contains($0.id.uuidString) }.prefix(300)) { n in
+                    Button("\(n.displayName) · \(n.typeLabel)") { setValue(["chain"], chainIDs + [n.id.uuidString]) }
+                }
+            } label: { Label("Add proxy to chain", systemImage: "plus") }
+        } header: { Text("Proxy chain") } footer: {
+            Text("Order: entry (first hop) → exit (last hop). Traffic goes through each proxy in turn.")
+        }
+        .environment(\.editMode, .constant(.active))
     }
 
     // MARK: structured fields (edit the JSON text through key paths)

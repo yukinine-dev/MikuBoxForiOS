@@ -120,7 +120,7 @@ final class VPNController: ObservableObject {
     func writeConfig(for node: ProxyNode) throws -> String {
         let group = store.groups.first { $0.id == node.groupID }
         let cfg = try ConfigBuilder.build(node: node, group: group,
-                                          groupNodes: group.map { store.nodes(in: $0) } ?? [node],
+                                          groupNodes: group.map { store.nodes(in: $0) } ?? [node], allNodes: store.nodes,
                                           rules: store.rules, settings: settings)
         try? cfg.write(to: AppGroup.containerURL.appendingPathComponent("running-config.json"),
                        atomically: true, encoding: .utf8)
