@@ -196,8 +196,8 @@ struct SectionHeader: View {
     @Environment(\.miku) private var p
     let text: String
     var body: some View {
-        Text(text.uppercased()).font(.caption.weight(.semibold)).tracking(1)
-            .foregroundStyle(p.primary).padding(.horizontal, 20).padding(.top, 8)
+        Text(text).font(.title3.weight(.medium))
+            .foregroundStyle(p.primary).padding(.horizontal, 8).padding(.top, 8)
     }
 }
 
