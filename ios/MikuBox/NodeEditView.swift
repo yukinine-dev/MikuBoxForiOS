@@ -18,6 +18,38 @@ struct NodeEditView: View {
                     TextField("Server", text: $node.server).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("Port", value: $node.port, format: .number.grouping(.never)).keyboardType(.numberPad)
                 }
+                if !node.isEndpoint, parsed != nil {
+                    Section("Protocol Settings") {
+                        if has("uuid") { field("UUID", ["uuid"]) }
+                        if has("password") { field("Password", ["password"]) }
+                        if has("username") { field("Username", ["username"]) }
+                        if has("method") { field("Method", ["method"]) }
+                        if has("flow") { field("Flow", ["flow"]) }
+                        if has("security") { field("Security", ["security"]) }
+                        if has("alter_id") { field("Alter ID", ["alter_id"], number: true) }
+                        if has("up_mbps") { field("Up (Mbps)", ["up_mbps"], number: true) }
+                        if has("down_mbps") { field("Down (Mbps)", ["down_mbps"], number: true) }
+                        if has("obfs") || has("hysteria2") { field("Obfs password", ["obfs", "password"]) }
+                    }
+                    if has("tls") {
+                        Section("TLS") {
+                            toggle("TLS", ["tls", "enabled"])
+                            field("SNI", ["tls", "server_name"])
+                            toggle("Allow insecure", ["tls", "insecure"])
+                            field("Reality public key", ["tls", "reality", "public_key"])
+                            field("Reality short id", ["tls", "reality", "short_id"])
+                            field("uTLS fingerprint", ["tls", "utls", "fingerprint"])
+                        }
+                    }
+                    if has("transport") {
+                        Section("Transport") {
+                            field("Type", ["transport", "type"])
+                            field("Path", ["transport", "path"])
+                            field("Host", ["transport", "headers", "Host"])
+                            field("Service name", ["transport", "service_name"])
+                        }
+                    }
+                }
                 Section("Outbound JSON") {
                     TextEditor(text: $json).frame(minHeight: 260).font(.system(.footnote, design: .monospaced))
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -31,6 +63,51 @@ struct NodeEditView: View {
             }
             .onAppear { json = jsonString(node.outbound) }
         }
+    }
+
+    // MARK: structured fields (edit the JSON text through key paths)
+
+    private var parsed: [String: Any]? {
+        guard let d = json.data(using: .utf8) else { return nil }
+        return try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+    }
+    private func has(_ key: String) -> Bool { parsed?[key] != nil }
+
+    private func value(_ path: [String]) -> Any? {
+        var cur: Any? = parsed
+        for k in path { cur = (cur as? [String: Any])?[k] }
+        return cur
+    }
+    private func setValue(_ path: [String], _ v: Any?) {
+        guard var root = parsed else { return }
+        func put(_ d: inout [String: Any], _ p: ArraySlice<String>) {
+            guard let k = p.first else { return }
+            if p.count == 1 { if let v { d[k] = v } else { d.removeValue(forKey: k) }; return }
+            var child = d[k] as? [String: Any] ?? [:]
+            put(&child, p.dropFirst())
+            d[k] = child.isEmpty ? nil : child
+        }
+        put(&root, path[...])
+        if let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]) {
+            json = String(decoding: data, as: UTF8.self)
+        }
+    }
+    private func field(_ title: String, _ path: [String], number: Bool = false) -> some View {
+        let b = Binding<String>(
+            get: { value(path).map { "\($0)" } ?? "" },
+            set: { t in
+                if t.isEmpty { setValue(path, nil) }
+                else if number, let n = Int(t) { setValue(path, n) }
+                else if !number { setValue(path, t) }
+            })
+        return LabeledContent(title) {
+            TextField(title, text: b).multilineTextAlignment(.trailing)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .keyboardType(number ? .numberPad : .default)
+        }
+    }
+    private func toggle(_ title: String, _ path: [String]) -> some View {
+        Toggle(title, isOn: Binding(get: { (value(path) as? Bool) ?? false }, set: { setValue(path, $0) }))
     }
 
     private func save() {

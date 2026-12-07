@@ -94,23 +94,34 @@ struct MikuHero<Actions: View, Footer: View>: View {
     }
 
     private var backdrop: some View {
-        ZStack(alignment: .bottomTrailing) {
-            LinearGradient(colors: [p.primary.mix(.white, 0.12), p.primary, p.primary.mix(.black, 0.30)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            if UIImage(named: "banner_\(bannerKey)") != nil {
-                Image("banner_\(bannerKey)").resizable().scaledToFill()
-                    .opacity(0.26)
-                    .mask(LinearGradient(colors: [.black, .black.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+        // Layout size comes from the gradient only; the banner/character are overlays so
+        // images with other aspect ratios can never push the character out of the card.
+        LinearGradient(colors: [p.primary.mix(.white, 0.12), p.primary, p.primary.mix(.black, 0.30)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                GeometryReader { geo in
+                    if UIImage(named: "banner_\(bannerKey)") != nil {
+                        Image("banner_\(bannerKey)").resizable().scaledToFill()
+                            .frame(width: geo.size.width, height: geo.size.height).clipped()
+                            .opacity(0.26)
+                            .mask(LinearGradient(colors: [.black, .black.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                    }
+                }
             }
-            Text("♪").font(.system(size: 150, weight: .bold)).foregroundStyle(.white.opacity(0.10))
-                .offset(x: -150, y: 10)
-            if showCharacter, UIImage(named: "char_\(characterKey)") != nil {
-                Image("char_\(characterKey)").resizable().scaledToFit()
-                    .frame(height: 150).offset(x: 10, y: 8).allowsHitTesting(false)
+            .overlay(alignment: .bottomLeading) {
+                Text("♪").font(.system(size: 150, weight: .bold)).foregroundStyle(.white.opacity(0.10))
+                    .offset(x: 10, y: 30).allowsHitTesting(false)
             }
-        }
+            .overlay(alignment: .bottomTrailing) {
+                if showCharacter, UIImage(named: "char_\(characterKey)") != nil {
+                    Image("char_\(characterKey)").resizable().scaledToFit()
+                        .frame(height: 190).offset(x: 14, y: 6).allowsHitTesting(false)
+                }
+            }
+            .clipped()
     }
 }
+
 extension MikuHero {
     func character(_ on: Bool = true) -> MikuHero { var c = self; c.showCharacter = on; return c }
 }
