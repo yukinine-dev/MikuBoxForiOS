@@ -72,32 +72,30 @@ struct MikuHero<Actions: View, Footer: View>: View {
     }
 
     var body: some View {
-        let on = Color.white
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(kicker).font(.caption.weight(.semibold)).foregroundStyle(on.opacity(0.85))
-                    Text(title).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(on)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(on.opacity(0.9)).lineLimit(1) }
-                }
-                Spacer(minLength: 8)
-                HStack(spacing: 8) { actions }
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) { Spacer(); actions }
+            Spacer().frame(height: 6)
+            Text(kicker).font(.subheadline).foregroundStyle(MikuHeroInk.color.opacity(0.75))
+            Text(title).font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(MikuHeroInk.color)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(MikuHeroInk.color.opacity(0.8)).lineLimit(1) }
             footer
+            Spacer().frame(height: 26)
         }
-        .padding(20)
-        .padding(.top, 12)
+        .padding(.horizontal, 16).padding(.top, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(backdrop.ignoresSafeArea(edges: .top))
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 32, bottomTrailingRadius: 32, style: .continuous))
+        .overlay(alignment: .bottom) {
+            UnevenRoundedRectangle(topLeadingRadius: 32, topTrailingRadius: 32, style: .continuous)
+                .fill(p.surface).frame(height: 28).offset(y: 1)
+        }
     }
 
     private var backdrop: some View {
         // Layout size comes from the gradient only; the banner/character are overlays so
         // images with other aspect ratios can never push the character out of the card.
-        LinearGradient(colors: [p.primary.mix(.white, 0.12), p.primary, p.primary.mix(.black, 0.30)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [Color(hex: 0x6EDBCB), Color(hex: 0x58B9AD), Color(hex: 0x4A9C93)],
+                       startPoint: .top, endPoint: .bottom)
             .overlay {
                 GeometryReader { geo in
                     if UIImage(named: "banner_\(bannerKey)") != nil {
@@ -109,13 +107,13 @@ struct MikuHero<Actions: View, Footer: View>: View {
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                Text("♪").font(.system(size: 150, weight: .bold)).foregroundStyle(.white.opacity(0.10))
-                    .offset(x: 10, y: 30).allowsHitTesting(false)
+                Text("♪").font(.system(size: 150, weight: .bold)).foregroundStyle(MikuHeroInk.color.opacity(0.10))
+                    .offset(x: 190, y: -10).allowsHitTesting(false)
             }
             .overlay(alignment: .bottomTrailing) {
                 if showCharacter, UIImage(named: "char_\(characterKey)") != nil {
                     Image("char_\(characterKey)").resizable().scaledToFit()
-                        .frame(height: 190).offset(x: 14, y: 6).allowsHitTesting(false)
+                        .frame(height: 200).offset(x: -34, y: -22).allowsHitTesting(false)
                 }
             }
             .clipped()
@@ -141,18 +139,31 @@ extension Color {
     }
 }
 
+enum MikuHeroInk { static let color = Color(hex: 0x0E1B18) }
+
 struct GlassPill: View {
     let text: String
     var systemImage: String? = nil
     var body: some View {
         HStack(spacing: 4) {
             if let s = systemImage { Image(systemName: s).font(.caption2) }
-            Text(text).font(.caption.weight(.semibold))
+            Text(text).font(.callout.weight(.medium)).lineLimit(1)
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(.white.opacity(0.18), in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.24), lineWidth: 1))
+        .foregroundStyle(MikuHeroInk.color)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .background(MikuHeroInk.color.opacity(0.06), in: Capsule())
+        .overlay(Capsule().stroke(MikuHeroInk.color.opacity(0.28), lineWidth: 1))
+    }
+}
+
+/// Square-rounded glass button used in the hero's top row.
+struct GlassIconLabel: View {
+    let systemImage: String
+    var body: some View {
+        Image(systemName: systemImage).font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(MikuHeroInk.color).frame(width: 46, height: 46)
+            .background(MikuHeroInk.color.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(MikuHeroInk.color.opacity(0.28), lineWidth: 1))
     }
 }
 
@@ -160,13 +171,7 @@ struct GlassIconButton: View {
     let systemImage: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white).frame(width: 40, height: 40)
-                .background(.white.opacity(0.18), in: Circle())
-                .overlay(Circle().stroke(.white.opacity(0.24), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { GlassIconLabel(systemImage: systemImage) }.buttonStyle(.plain)
     }
 }
 
@@ -227,7 +232,7 @@ struct PulseRing: View {
     let active: Bool
     @State private var go = false
     var body: some View {
-        Circle().stroke(color.opacity(active ? 0.45 : 0), lineWidth: 3)
+        RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(color.opacity(active ? 0.45 : 0), lineWidth: 3)
             .scaleEffect(go ? 1.45 : 1).opacity(go ? 0 : 1)
             .onAppear { withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { go = true } }
             .allowsHitTesting(false)

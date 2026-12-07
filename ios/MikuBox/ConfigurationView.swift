@@ -19,6 +19,7 @@ struct ConfigurationView: View {
     @State private var testing = false
     @State private var deleteTarget: ProxyNode?
     @State private var query = ""
+    @State private var showSearch = false
 
     private var group: ProxyGroup? {
         store.groups.first { $0.id == selectedGroupID } ?? store.groups.first
@@ -36,14 +37,14 @@ struct ConfigurationView: View {
                     hero
                     chips
                     subInfo
-                    HStack {
+                    if showSearch { HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(p.onSurfaceVariant)
                         TextField("Search", text: $query).textInputAutocapitalization(.never).autocorrectionDisabled()
                         if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(p.onSurfaceVariant) } }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(p.softPanel, in: Capsule())
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 16) }
                     if nodes.isEmpty {
                         emptyState
                     } else {
@@ -86,22 +87,19 @@ struct ConfigurationView: View {
     }
 
     private var hero: some View {
-        MikuHero(kicker: greeting, title: heroTitle, subtitle: store.selectedNode?.displayName ?? statusText) {
+        MikuHero(kicker: greeting, title: heroTitle) {
+            GlassIconButton(systemImage: "magnifyingglass") { withAnimation { showSearch.toggle(); if !showSearch { query = "" } } }
             GlassIconButton(systemImage: "plus") { showAdd = true }
             Menu {
                 Button { Task { await runTests() } } label: { Label("Connection test", systemImage: "speedometer") }
                 Button { showLogs = true } label: { Label("Logs", systemImage: "doc.text") }
                 Button { showAbout = true } label: { Label("About", systemImage: "info.circle") }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 40, height: 40).background(.white.opacity(0.18), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.24), lineWidth: 1))
-            }
+            } label: { GlassIconLabel(systemImage: "ellipsis") }
         } footer: {
-            HStack(spacing: 6) {
-                GlassPill(text: statusText, systemImage: vpn.isConnected ? "checkmark.shield.fill" : "shield.slash")
-                GlassPill(text: String(format: NSLocalizedString("%d nodes", comment: ""), allNodes.count), systemImage: "bolt.horizontal")
-            }.padding(.top, 4).padding(.trailing, 110)
+            HStack(spacing: 8) {
+                GlassPill(text: store.selectedNode?.displayName ?? statusText)
+                GlassPill(text: String(format: NSLocalizedString("%d nodes", comment: ""), allNodes.count))
+            }.padding(.top, 6).padding(.trailing, 70)
         }
         .character()
     }
@@ -178,7 +176,7 @@ struct ConfigurationView: View {
     private var dock: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(statusText).font(.subheadline.weight(.semibold)).foregroundStyle(p.onSurface).lineLimit(1)
+                Text(statusText).font(.title3.weight(.medium)).foregroundStyle(p.onSurface).lineLimit(1)
                 if vpn.isConnected {
                     Text("↑ \(formatSpeed(vpn.uploadSpeed))  ↓ \(formatSpeed(vpn.downloadSpeed))")
                         .font(.caption.monospacedDigit()).foregroundStyle(p.onSurfaceVariant)
@@ -197,8 +195,8 @@ struct ConfigurationView: View {
                 Task { await vpn.toggle() }
             } label: {
                 ZStack {
-                    PulseRing(color: vpn.isConnected ? p.success : p.primary, active: vpn.isConnected || vpn.isBusy).frame(width: 58, height: 58)
-                    Circle().fill(vpn.isConnected ? p.error : p.primary).frame(width: 58, height: 58)
+                    PulseRing(color: vpn.isConnected ? p.success : p.primary, active: vpn.isConnected || vpn.isBusy).frame(width: 62, height: 62)
+                    RoundedRectangle(cornerRadius: 22, style: .continuous).fill(vpn.isConnected ? p.error : p.primary).frame(width: 62, height: 62)
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
                     if vpn.isBusy { ProgressView().tint(.white) }
                     else { Image(systemName: vpn.isConnected ? "stop.fill" : "paperplane.fill")
@@ -246,7 +244,8 @@ struct ConfigurationView: View {
             Task { await vpn.switchNode(n) }
         } label: {
             SoftCard(selected: selected) {
-                HStack(alignment: .center, spacing: 10) {
+                HStack(alignment: .center, spacing: 12) {
+                    Circle().fill(selected ? p.primary : p.onSurfaceVariant.opacity(0.35)).frame(width: 12, height: 12)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(n.displayName).font(.body.weight(.semibold)).foregroundStyle(p.onSurface).lineLimit(2)
                         HStack(spacing: 6) {
@@ -260,14 +259,13 @@ struct ConfigurationView: View {
                     }
                     Spacer(minLength: 4)
                     latencyLabel(n)
-                    if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(p.primary) }
                     Menu {
                         Button { editing = n } label: { Label("Edit", systemImage: "pencil") }
                         Button { UIPasteboard.general.string = LinkExporter.link(for: n) ?? ""; show(NSLocalizedString("Copied", comment: "")) } label: { Label("Share", systemImage: "square.and.arrow.up") }
                         Button { Task { await testOne(n) } } label: { Label("Test", systemImage: "speedometer") }
                         Button(role: .destructive) { deleteTarget = n } label: { Label("Delete", systemImage: "trash") }
                     } label: {
-                        Image(systemName: "ellipsis.circle").font(.system(size: 20)).foregroundStyle(p.onSurfaceVariant)
+                        Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 18, weight: .bold)).foregroundStyle(p.onSurfaceVariant)
                             .frame(width: 32, height: 32)
                     }
                 }
