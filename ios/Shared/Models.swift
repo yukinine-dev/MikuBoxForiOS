@@ -3,8 +3,12 @@ import Foundation
 /// App Group shared by the app and the Packet Tunnel extension.
 enum AppGroup {
     static let id = "group.top.uwu.mikubox"
-    /// Derived from the running bundle id so re-signed builds (sideloaders rewrite ids) keep working.
+    /// The embedded extension's real bundle id (re-signing tools rewrite ids, so never assume it).
     static var tunnelBundleId: String {
+        if let plugins = Bundle.main.builtInPlugInsURL,
+           let items = try? FileManager.default.contentsOfDirectory(at: plugins, includingPropertiesForKeys: nil),
+           let appex = items.first(where: { $0.pathExtension == "appex" }),
+           let id = Bundle(url: appex)?.bundleIdentifier { return id }
         let id = Bundle.main.bundleIdentifier ?? "top.uwu.mikubox"
         return id.hasSuffix(".PacketTunnel") ? id : id + ".PacketTunnel"
     }
