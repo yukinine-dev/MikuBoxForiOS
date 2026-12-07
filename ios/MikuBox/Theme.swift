@@ -106,7 +106,7 @@ struct MikuHero<Actions: View, Footer: View>: View {
                 .offset(x: -150, y: 10)
             if showCharacter, UIImage(named: "char_\(characterKey)") != nil {
                 Image("char_\(characterKey)").resizable().scaledToFit()
-                    .frame(height: 190).offset(x: 14, y: 6).allowsHitTesting(false)
+                    .frame(height: 150).offset(x: 10, y: 8).allowsHitTesting(false)
             }
         }
     }

@@ -83,8 +83,18 @@ struct RootView: View {
     @EnvironmentObject var settings: AppSettings
     @ObservedObject private var router = ImportRouter.shared
     @State private var tab = 0
+    @State private var splash = true
 
     var body: some View {
+        tabs
+            .overlay { if splash { SplashView().transition(.opacity).zIndex(1) } }
+            .task {
+                try? await Task.sleep(nanoseconds: 1_100_000_000)
+                withAnimation(.easeOut(duration: 0.45)) { splash = false }
+            }
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             ConfigurationView().tabItem { Label("Configuration", systemImage: "paperplane.fill") }.tag(0)
             GroupsView().tabItem { Label("Group", systemImage: "square.stack.3d.up.fill") }.tag(1)
@@ -100,5 +110,25 @@ struct RootView: View {
         .alert("Imported", isPresented: Binding(get: { router.message != nil }, set: { if !$0 { router.message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(router.message ?? "") }
+    }
+}
+
+
+/// Launch splash: banner art + app name (uwu_banner_splash in the Android app).
+struct SplashView: View {
+    @Environment(\.miku) private var p
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [p.primary.mix(.white, 0.1), p.primary.mix(.black, 0.35)], startPoint: .top, endPoint: .bottom)
+            if UIImage(named: "banner_splash") != nil {
+                Image("banner_splash").resizable().scaledToFill().opacity(0.45)
+            }
+            VStack(spacing: 8) {
+                Spacer()
+                Text("MikuBox").font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                Text("♪").font(.system(size: 28)).foregroundStyle(.white.opacity(0.8))
+            }.padding(.bottom, 90)
+        }
+        .ignoresSafeArea()
     }
 }

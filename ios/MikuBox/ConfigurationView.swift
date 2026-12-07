@@ -18,11 +18,16 @@ struct ConfigurationView: View {
     @State private var toast: String?
     @State private var testing = false
     @State private var deleteTarget: ProxyNode?
+    @State private var query = ""
 
     private var group: ProxyGroup? {
         store.groups.first { $0.id == selectedGroupID } ?? store.groups.first
     }
-    private var nodes: [ProxyNode] { group.map { store.nodes(in: $0) } ?? [] }
+    private var allNodes: [ProxyNode] { group.map { store.nodes(in: $0) } ?? [] }
+    private var nodes: [ProxyNode] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty ? allNodes : allNodes.filter { $0.displayName.localizedCaseInsensitiveContains(q) || $0.server.localizedCaseInsensitiveContains(q) }
+    }
 
     var body: some View {
         NavigationStack {
@@ -31,6 +36,14 @@ struct ConfigurationView: View {
                     hero
                     chips
                     subInfo
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(p.onSurfaceVariant)
+                        TextField("Search", text: $query).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(p.onSurfaceVariant) } }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(p.softPanel, in: Capsule())
+                    .padding(.horizontal, 16)
                     if nodes.isEmpty {
                         emptyState
                     } else {
@@ -85,7 +98,7 @@ struct ConfigurationView: View {
         } footer: {
             HStack(spacing: 6) {
                 GlassPill(text: statusText, systemImage: vpn.isConnected ? "checkmark.shield.fill" : "shield.slash")
-                GlassPill(text: String(format: NSLocalizedString("%d nodes", comment: ""), nodes.count), systemImage: "bolt.horizontal")
+                GlassPill(text: String(format: NSLocalizedString("%d nodes", comment: ""), allNodes.count), systemImage: "bolt.horizontal")
             }.padding(.top, 4).padding(.trailing, 110)
         }
         .character()
