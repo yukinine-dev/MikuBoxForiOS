@@ -30,6 +30,7 @@ struct ConfigurationView: View {
                 LazyVStack(spacing: 12, pinnedViews: []) {
                     hero
                     chips
+                    subInfo
                     if nodes.isEmpty {
                         emptyState
                     } else {
@@ -44,6 +45,7 @@ struct ConfigurationView: View {
                 .padding(.vertical, 8)
             }
             .background(p.surface)
+            .safeAreaInset(edge: .bottom) { dock }
             .navigationBarHidden(true)
             .sheet(isPresented: $showAdd) { AddProfileSheet(group: group) }
             .sheet(item: $editing) { n in NodeEditView(node: n) }
@@ -81,19 +83,10 @@ struct ConfigurationView: View {
                     .overlay(Circle().stroke(.white.opacity(0.24), lineWidth: 1))
             }
         } footer: {
-            HStack(spacing: 12) {
-                connectButton
-                VStack(alignment: .leading, spacing: 6) {
-                    GlassPill(text: statusText, systemImage: vpn.isConnected ? "checkmark.shield.fill" : "shield.slash")
-                    if vpn.isConnected {
-                        HStack(spacing: 6) {
-                            GlassPill(text: "↑ " + formatSpeed(vpn.uploadSpeed))
-                            GlassPill(text: "↓ " + formatSpeed(vpn.downloadSpeed))
-                        }
-                    }
-                }
-                Spacer()
-            }.padding(.top, 6)
+            HStack(spacing: 6) {
+                GlassPill(text: statusText, systemImage: vpn.isConnected ? "checkmark.shield.fill" : "shield.slash")
+                GlassPill(text: String(format: NSLocalizedString("%d nodes", comment: ""), nodes.count), systemImage: "bolt.horizontal")
+            }.padding(.top, 4).padding(.trailing, 110)
         }
         .character()
     }
@@ -132,6 +125,79 @@ struct ConfigurationView: View {
         .accessibilityLabel(vpn.isConnected ? "Stop" : "Connect")
     }
 
+    // MARK: subscription info (traffic / expiry)
+
+    @ViewBuilder private var subInfo: some View {
+        if let g = group, g.isSubscription {
+            let m = g.metrics()
+            if m.hasQuota || m.daysLeft != nil {
+                SoftCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            if m.hasQuota {
+                                Text(m.total > 0 ? "\(formatBytes(m.used)) / \(formatBytes(m.total))" : formatBytes(m.used))
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(p.onSurface)
+                            }
+                            Spacer()
+                            if let d = m.daysLeft {
+                                Text(d < 0 ? NSLocalizedString("Expired", comment: "") : "\(d) d")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(d < 0 ? p.error : d < 7 ? p.warning : p.success)
+                            }
+                        }
+                        if m.hasQuota && m.total > 0 {
+                            ProgressView(value: Double(min(max(m.percent, 0), 100)) / 100)
+                                .tint(m.percent >= 90 ? p.error : m.percent >= 75 ? p.warning : p.primary)
+                        }
+                        if let e = m.expireDate {
+                            Text(e.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(p.onSurfaceVariant)
+                        }
+                    }
+                }.padding(.horizontal, 16)
+            }
+        }
+    }
+
+    // MARK: bottom dock
+
+    private var dock: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(statusText).font(.subheadline.weight(.semibold)).foregroundStyle(p.onSurface).lineLimit(1)
+                if vpn.isConnected {
+                    Text("↑ \(formatSpeed(vpn.uploadSpeed))  ↓ \(formatSpeed(vpn.downloadSpeed))")
+                        .font(.caption.monospacedDigit()).foregroundStyle(p.onSurfaceVariant)
+                } else if let n = store.selectedNode {
+                    Text(n.displayName).font(.caption).foregroundStyle(p.onSurfaceVariant).lineLimit(1)
+                }
+            }
+            Spacer()
+            Button { Task { await runTests() } } label: {
+                Image(systemName: "speedometer").font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(p.primary).frame(width: 44, height: 44)
+                    .background(p.primaryContainer, in: Circle())
+            }.buttonStyle(.plain)
+            Button {
+                if settings.hapticFeedback { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                Task { await vpn.toggle() }
+            } label: {
+                ZStack {
+                    Circle().fill(vpn.isConnected ? p.error : p.primary).frame(width: 58, height: 58)
+                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                    if vpn.isBusy { ProgressView().tint(.white) }
+                    else { Image(systemName: vpn.isConnected ? "stop.fill" : "paperplane.fill")
+                        .font(.system(size: 22, weight: .bold)).foregroundStyle(.white) }
+                }
+            }.buttonStyle(.plain)
+            .accessibilityLabel(vpn.isConnected ? "Stop" : "Connect")
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .background(p.softPanel, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(p.surfaceVariant.opacity(0.5), lineWidth: 1))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .padding(.horizontal, 16).padding(.bottom, 6)
+    }
+
     // MARK: groups chips
 
     private var chips: some View {
@@ -140,7 +206,13 @@ struct ConfigurationView: View {
                 ForEach(store.groups) { g in
                     let sel = g.id == group?.id
                     Button { selectedGroupID = g.id } label: {
-                        Text(g.name.isEmpty ? "Ungrouped" : g.name).font(.subheadline.weight(.semibold))
+                        HStack(spacing: 6) {
+                            Text(g.name.isEmpty ? NSLocalizedString("Ungrouped", comment: "") : g.name)
+                                .font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text("\(store.nodes(in: g).count)").font(.caption2.weight(.bold))
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background((sel ? p.onPrimary : p.primary).opacity(0.18), in: Capsule())
+                        }
                             .padding(.horizontal, 14).padding(.vertical, 8)
                             .background(sel ? p.primary : p.secondaryContainer.opacity(0.6), in: Capsule())
                             .foregroundStyle(sel ? p.onPrimary : p.onSurface)
@@ -173,6 +245,15 @@ struct ConfigurationView: View {
                     Spacer(minLength: 4)
                     latencyLabel(n)
                     if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(p.primary) }
+                    Menu {
+                        Button { editing = n } label: { Label("Edit", systemImage: "pencil") }
+                        Button { UIPasteboard.general.string = LinkExporter.link(for: n) ?? ""; show(NSLocalizedString("Copied", comment: "")) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                        Button { Task { await testOne(n) } } label: { Label("Test", systemImage: "speedometer") }
+                        Button(role: .destructive) { deleteTarget = n } label: { Label("Delete", systemImage: "trash") }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(.system(size: 20)).foregroundStyle(p.onSurfaceVariant)
+                            .frame(width: 32, height: 32)
+                    }
                 }
             }
         }
