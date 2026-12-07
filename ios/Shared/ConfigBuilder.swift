@@ -108,8 +108,7 @@ enum ConfigBuilder {
                 let name = String(s.dropFirst(kind.count + 1))
                 let repo = kind == "geoip" ? "sing-geoip" : "sing-geosite"
                 ruleSets[s] = ["type": "remote", "tag": s, "format": "binary",
-                               "url": "https://raw.githubusercontent.com/SagerNet/\(repo)/rule-set/\(kind)-\(name).srs",
-                               "download_detour": TAG_DIRECT]
+                               "url": "https://raw.githubusercontent.com/SagerNet/\(repo)/rule-set/\(kind)-\(name).srs"]
                 setTags.append(s)
             }
             for d in r.domains.listByLineOrComma() {
@@ -210,10 +209,10 @@ enum ConfigBuilder {
 
         var dnsServers: [[String: Any]] = []
         var local: [String: Any] = ["type": "local", "tag": "dns-local"]
-        local["detour"] = TAG_DIRECT
         dnsServers.append(local)
         var d = try transport(directFirst, tag: "dns-direct")
-        d["detour"] = TAG_DIRECT; d["domain_resolver"] = "dns-local"
+        // no `detour` to the empty direct outbound: sing-box rejects it ("detour to an empty direct outbound makes no sense")
+        d["domain_resolver"] = "dns-local"
         dnsServers.append(d)
         if !forTest, let r = remote.first {
             var rs = try transport(r, tag: "dns-remote")
