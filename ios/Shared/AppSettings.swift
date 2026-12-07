@@ -42,6 +42,12 @@ final class AppSettings: ObservableObject {
     /// "system" | "light" | "dark"
     var nightMode: String { get { get("night_mode", "system") } set { set("night_mode", newValue) } }
     var trueBlack: Bool { get { get("true_black", false) } set { set("true_black", newValue) } }
+    /// accent colour (0 = default Miku teal), stored as 0xRRGGBB
+    var accentHex: Int { get { get("accent_hex", 0) } set { set("accent_hex", newValue) } }
+    var boldText: Bool { get { get("bold_text", false) } set { set("bold_text", newValue) } }
+    /// 0.8 ... 1.3
+    var fontScale: Double { get { get("font_scale", 1.0) } set { set("font_scale", newValue) } }
+    var showSplash: Bool { get { get("show_splash", true) } set { set("show_splash", newValue) } }
     var themeColor: String { get { get("theme_color", "teal") } set { set("theme_color", newValue) } }
     var showSnowflakes: Bool { get { get("show_snowflakes", false) } set { set("show_snowflakes", newValue) } }
     var showQuickActions: Bool { get { get("show_quick_actions", true) } set { set("show_quick_actions", newValue) } }

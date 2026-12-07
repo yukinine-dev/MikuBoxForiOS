@@ -30,6 +30,22 @@ struct MikuPalette {
         surfaceVariant: Color(hex: 0x3F4947), softPanel: Color(hex: 0x132220),
         warning: Color(hex: 0xFBBF24), success: Color(hex: 0x4DD0C4), error: Color(hex: 0xFFB4AB))
 
+    /// Re-tints the teal scheme with a user accent (Miku's Wardrobe → Theme).
+    func accented(_ hex: Int, dark: Bool) -> MikuPalette {
+        guard hex != 0 else { return self }
+        let a = Color(hex: UInt32(hex))
+        var p = self
+        if dark {
+            p.primary = a; p.onPrimary = a.mix(.black, 0.78)
+            p.primaryContainer = a.mix(.black, 0.62); p.onPrimaryContainer = a.mix(.white, 0.5)
+            p.secondaryContainer = a.mix(.black, 0.7)
+        } else {
+            p.primary = a.mix(.black, 0.45); p.onPrimary = .white
+            p.primaryContainer = a.mix(.white, 0.55); p.onPrimaryContainer = a.mix(.black, 0.8)
+            p.secondaryContainer = a.mix(.white, 0.75)
+        }
+        return p
+    }
     var trueBlack: MikuPalette {
         var p = self; p.surface = .black; p.softPanel = Color(hex: 0x101817); return p
     }
@@ -44,11 +60,26 @@ struct MikuThemed: ViewModifier {
     func body(content: Content) -> some View {
         let dark = scheme == .dark
         var p = dark ? MikuPalette.dark : MikuPalette.light
+        p = p.accented(settings.accentHex, dark: dark)
         if dark && settings.trueBlack { p = p.trueBlack }
         return content
             .environment(\.miku, p)
+            .environment(\.legibilityWeight, settings.boldText ? .bold : .regular)
+            .dynamicTypeSize(Self.size(for: settings.fontScale))
             .tint(p.primary)
             .background(p.surface.ignoresSafeArea())
+    }
+}
+extension MikuThemed {
+    static func size(for scale: Double) -> DynamicTypeSize {
+        switch scale {
+        case ..<0.85: return .small
+        case ..<0.95: return .medium
+        case ..<1.07: return .large
+        case ..<1.17: return .xLarge
+        case ..<1.27: return .xxLarge
+        default: return .xxxLarge
+        }
     }
 }
 extension View { func mikuThemed() -> some View { modifier(MikuThemed()) } }
@@ -91,11 +122,16 @@ struct MikuHero<Actions: View, Footer: View>: View {
         }
     }
 
+    @ObservedObject private var settings = AppSettings.shared
+    private var heroColors: [Color] {
+        let base = settings.accentHex == 0 ? Color(hex: 0x67D9C9) : Color(hex: UInt32(settings.accentHex))
+        return [base.mix(.white, 0.05), base.mix(.black, 0.14), base.mix(.black, 0.28)]
+    }
+
     private var backdrop: some View {
         // Layout size comes from the gradient only; the banner/character are overlays so
         // images with other aspect ratios can never push the character out of the card.
-        LinearGradient(colors: [Color(hex: 0x6EDBCB), Color(hex: 0x58B9AD), Color(hex: 0x4A9C93)],
-                       startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: heroColors, startPoint: .top, endPoint: .bottom)
             .overlay {
                 GeometryReader { geo in
                     if UIImage(named: "banner_\(bannerKey)") != nil {

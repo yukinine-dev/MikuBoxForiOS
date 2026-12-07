@@ -83,7 +83,7 @@ struct RootView: View {
     @EnvironmentObject var settings: AppSettings
     @ObservedObject private var router = ImportRouter.shared
     @State private var tab = 0
-    @State private var splash = true
+    @State private var splash = AppSettings.shared.showSplash
 
     var body: some View {
         tabs
