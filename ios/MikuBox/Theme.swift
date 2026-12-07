@@ -197,3 +197,39 @@ struct SectionHeader: View {
 }
 
 func formatSpeed(_ b: Int64) -> String { formatBytes(b) + "/s" }
+
+
+/// Gentle falling snowflakes overlay (show_snowflakes in the Android app).
+struct SnowfallView: View {
+    private struct Flake { let x: Double, size: Double, speed: Double, phase: Double, drift: Double }
+    private let flakes: [Flake] = (0..<45).map { _ in
+        Flake(x: .random(in: 0...1), size: .random(in: 2...5), speed: .random(in: 0.04...0.11),
+              phase: .random(in: 0...1), drift: .random(in: 8...26))
+    }
+    var body: some View {
+        TimelineView(.animation) { tl in
+            Canvas { ctx, size in
+                let t = tl.date.timeIntervalSinceReferenceDate
+                for f in flakes {
+                    let y = ((t * f.speed + f.phase).truncatingRemainder(dividingBy: 1)) * (size.height + 20) - 10
+                    let x = f.x * size.width + sin(t * 0.8 + f.phase * 6.28) * f.drift
+                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: f.size, height: f.size)), with: .color(.white.opacity(0.75)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Soft pulsing ring behind the connect button while connecting / connected.
+struct PulseRing: View {
+    let color: Color
+    let active: Bool
+    @State private var go = false
+    var body: some View {
+        Circle().stroke(color.opacity(active ? 0.45 : 0), lineWidth: 3)
+            .scaleEffect(go ? 1.45 : 1).opacity(go ? 0 : 1)
+            .onAppear { withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { go = true } }
+            .allowsHitTesting(false)
+    }
+}

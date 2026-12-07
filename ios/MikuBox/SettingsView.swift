@@ -70,6 +70,7 @@ struct SettingsView: View {
                     }
                     Toggle("True black", isOn: bind(\.trueBlack))
                     Toggle("Double column profile list", isOn: bind(\.doubleColumnProfiles))
+                    Toggle("Snowflakes Animation", isOn: bind(\.showSnowflakes))
                     Toggle("Haptic feedback", isOn: bind(\.hapticFeedback))
                     TextField("Your name (greeting)", text: bind(\.userName))
                     Picker("Banner", selection: $bannerKey) {

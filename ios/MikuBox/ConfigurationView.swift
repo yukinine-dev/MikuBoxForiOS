@@ -58,7 +58,9 @@ struct ConfigurationView: View {
                 .padding(.vertical, 8)
             }
             .background(p.surface)
+            .overlay { if settings.showSnowflakes { SnowfallView().ignoresSafeArea() } }
             .safeAreaInset(edge: .bottom) { dock }
+            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: store.selectedNodeID)
             .navigationBarHidden(true)
             .sheet(isPresented: $showAdd) { AddProfileSheet(group: group) }
             .sheet(item: $editing) { n in NodeEditView(node: n) }
@@ -195,6 +197,7 @@ struct ConfigurationView: View {
                 Task { await vpn.toggle() }
             } label: {
                 ZStack {
+                    PulseRing(color: vpn.isConnected ? p.success : p.primary, active: vpn.isConnected || vpn.isBusy).frame(width: 58, height: 58)
                     Circle().fill(vpn.isConnected ? p.error : p.primary).frame(width: 58, height: 58)
                         .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
                     if vpn.isBusy { ProgressView().tint(.white) }
