@@ -39,11 +39,13 @@ final class VPNController: ObservableObject {
         } catch { lastError = error.localizedDescription }
     }
 
-    private func configureManager() async throws -> NETunnelProviderManager {
+    private func configureManager(config: String) async throws -> NETunnelProviderManager {
         let m = manager ?? NETunnelProviderManager()
         let proto = NETunnelProviderProtocol()
         proto.providerBundleIdentifier = AppGroup.tunnelBundleId
         proto.serverAddress = "MikuBox"
+        // Passed inline: the App Group may not be shared when the app is re-signed with a free account.
+        proto.providerConfiguration = ["config": config]
         proto.disconnectOnSleep = false
         m.protocolConfiguration = proto
         m.localizedDescription = "MikuBox"
@@ -90,8 +92,8 @@ final class VPNController: ObservableObject {
         }
         store.selectedNodeID = node.id
         do {
-            try writeConfig(for: node)
-            let m = try await configureManager()
+            let cfg = try writeConfig(for: node)
+            let m = try await configureManager(config: cfg)
             state = .connecting
             try m.connection.startVPNTunnel()
         } catch {
@@ -107,20 +109,22 @@ final class VPNController: ObservableObject {
         store.selectedNodeID = node.id
         guard isConnected else { return }
         do {
-            try writeConfig(for: node)
+            let cfg = try writeConfig(for: node)
             if let s = manager?.connection as? NETunnelProviderSession {
-                try s.sendProviderMessage(Data("reload".utf8)) { _ in }
+                try s.sendProviderMessage(Data(("reload\n" + cfg).utf8)) { _ in }
             }
         } catch { lastError = error.localizedDescription }
     }
 
-    func writeConfig(for node: ProxyNode) throws {
+    @discardableResult
+    func writeConfig(for node: ProxyNode) throws -> String {
         let group = store.groups.first { $0.id == node.groupID }
         let cfg = try ConfigBuilder.build(node: node, group: group,
                                           groupNodes: group.map { store.nodes(in: $0) } ?? [node],
                                           rules: store.rules, settings: settings)
-        try cfg.write(to: AppGroup.containerURL.appendingPathComponent("running-config.json"),
-                      atomically: true, encoding: .utf8)
+        try? cfg.write(to: AppGroup.containerURL.appendingPathComponent("running-config.json"),
+                       atomically: true, encoding: .utf8)
+        return cfg
     }
 
     // MARK: Stats (Clash API exposed by the running core)

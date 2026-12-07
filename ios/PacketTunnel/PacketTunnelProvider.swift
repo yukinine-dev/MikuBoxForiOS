@@ -37,7 +37,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         self.commandServer = server
         try server.start()
 
-        guard let cfg = try? String(contentsOf: Self.configURL, encoding: .utf8), !cfg.isEmpty else {
+        let inline = (protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration?["config"] as? String
+        guard let cfg = inline ?? (try? String(contentsOf: Self.configURL, encoding: .utf8)), !cfg.isEmpty else {
             throw NSError(domain: "MikuBox", code: 2, userInfo: [NSLocalizedDescriptionKey: "No configuration. Select a profile first."])
         }
         let override = LibboxOverrideOptions()
@@ -53,9 +54,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     override func handleAppMessage(_ messageData: Data) async -> Data? {
-        // "reload" → app rewrote running-config.json (e.g. user switched node while connected)
-        if String(data: messageData, encoding: .utf8) == "reload",
-           let cfg = try? String(contentsOf: Self.configURL, encoding: .utf8) {
+        // "reload\n<config json>" → user switched node while connected
+        if let text = String(data: messageData, encoding: .utf8), text.hasPrefix("reload\n") {
+            let cfg = String(text.dropFirst("reload\n".count))
             do { try commandServer?.startOrReloadService(cfg, options: LibboxOverrideOptions()); return Data("ok".utf8) }
             catch { return Data(error.localizedDescription.utf8) }
         }
